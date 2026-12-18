@@ -1,0 +1,11 @@
+# Local backups & historical archives (excluded from public repo)
+archive*/
+
+# Local logs & caches
+debug.log
+__pycache__/
+*.py[cod]
+
+# OS artifacts
+.DS_Store
+Thumbs.db
