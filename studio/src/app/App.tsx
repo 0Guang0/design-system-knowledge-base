@@ -19,8 +19,9 @@ import {
   type MasteryLevel,
 } from '../packages/mastery';
 import { applyTheme, loadTheme, type ThemeMode } from '../packages/theme';
+import { stripMarkdown } from './markdown';
 import { SearchHero, type MasteryFilter } from './SearchHero';
-import { TermCardGrid } from './TermCardGrid';
+import { TermCardGrid, type StrippedTermText } from './TermCardGrid';
 import { TermDrawer } from './TermDrawer';
 import { TopBar } from './TopBar';
 
@@ -32,11 +33,21 @@ export function App() {
     () => new Set(catalog.terms.map((t) => t.id)),
     [catalog]
   );
+  const strippedTermText = useMemo(() => {
+    const map = new Map<string, StrippedTermText>();
+    for (const term of catalog.terms) {
+      map.set(term.id, {
+        zhName: stripMarkdown(term.zhName),
+        symptom: stripMarkdown(term.symptom),
+      });
+    }
+    return map;
+  }, [catalog]);
 
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [masteryRecords, setMasteryRecords] = useState<
     Record<string, MasteryLevel>
-  >(() => loadMastery());
+  >(() => loadMastery(undefined, validTermIds));
 
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<DomainId | 'all'>('all');
@@ -46,8 +57,8 @@ export function App() {
   const [activeTermId, setActiveTermId] = useState<string | null>(null);
 
   const summary = useMemo(
-    () => summarizeMastery(masteryRecords, catalog.stats.totalTerms),
-    [masteryRecords, catalog.stats.totalTerms]
+    () => summarizeMastery(masteryRecords, catalog.terms.length, validTermIds),
+    [masteryRecords, catalog.terms.length, validTermIds]
   );
 
   const allowedIds = useMemo(() => {
@@ -180,6 +191,7 @@ export function App() {
           hits={hits}
           demoTermIds={demoTermIds}
           masteryRecords={masteryRecords}
+          strippedText={strippedTermText}
           onSelectTerm={handleNavigateTerm}
           onResetFilters={handleResetFilters}
           hasActiveFilter={hasActiveFilter}
@@ -188,6 +200,7 @@ export function App() {
 
       {activeTerm ? (
         <TermDrawer
+          key={activeTerm.id}
           term={activeTerm}
           masteryLevel={masteryRecords[activeTerm.id] ?? 'unseen'}
           knownTermIds={validTermIds}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getCatalog } from '../../kb-catalog';
 import {
   getDemoCoveredTermIds,
   listRegisteredDemos,
@@ -12,6 +13,13 @@ describe('demo-registry public contract', () => {
 
     const covered = getDemoCoveredTermIds();
     expect(covered.size).toBe(21);
+  });
+
+  it('ensures every covered term ID exists in kb-catalog', () => {
+    const catalogIds = new Set(getCatalog().terms.map((term) => term.id));
+    for (const termId of getDemoCoveredTermIds()) {
+      expect(catalogIds.has(termId), `missing termId in kb-catalog: ${termId}`).toBe(true);
+    }
   });
 
   it('resolves primary terms with isPrimary=true and no focusAspect', () => {

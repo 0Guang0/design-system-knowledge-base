@@ -19,6 +19,16 @@ describe('kb-catalog package entrypoint', () => {
     expect(qaTerm).toBeDefined();
     expect(qaTerm?.domain).toBe('qa');
 
+    // Every resolved prompt usage must expose complete, valid fields across the boundary.
+    for (const term of catalog.terms) {
+      expect(term.promptUsages.length).toBeGreaterThan(0);
+      for (const usage of term.promptUsages) {
+        expect(usage.warzoneLabel.length).toBeGreaterThan(0);
+        expect(usage.kind === 'base' || usage.kind === 'option').toBe(true);
+        expect(usage.body.length).toBeGreaterThan(0);
+      }
+    }
+
     const refAnchor = qaTerm?.referenceAnchor ?? 'ref-tokens';
     const ref = getReferenceByAnchor(refAnchor);
     expect(ref).toBeDefined();
@@ -40,6 +50,14 @@ describe('kb-catalog package entrypoint', () => {
     const coyoteHits = searchTerms({ query: '跳过头冤死' });
     const coyoteTop3 = coyoteHits.slice(0, 3).map((hit) => hit.term.id);
     expect(coyoteTop3).toContain('game-coyote-buffering');
+  });
+
+  it('ranks ratio and paired single-letter queries accurately', () => {
+    const ratioHits = searchTerms({ query: '4.5:1' });
+    expect(ratioHits[0]?.term.id).toBe('tokens-wcag-states');
+
+    const zFightingHits = searchTerms({ query: 'z fighting' });
+    expect(zFightingHits[0]?.term.id).toBe('z-fighting');
   });
 
   it('supports domain, warzone, onlyWithDemo, and allowedIds filters', () => {

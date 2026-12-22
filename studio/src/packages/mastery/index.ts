@@ -1,6 +1,5 @@
 export type {
   ImportResult,
-  MasteryExportV1,
   MasteryLevel,
   StorageAdapter,
 } from './lib/store';

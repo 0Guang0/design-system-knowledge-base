@@ -1,6 +1,6 @@
 import { getCatalog, type DomainId, type TermRecord, type WarzoneId } from './catalog';
 
-export type SearchField = 'nickname' | 'symptom' | 'name' | 'oneLiner' | 'prompt';
+export type SearchField = 'nickname' | 'symptom' | 'name' | 'oneLiner' | 'prompt' | 'notes';
 
 export interface SearchFilter {
   query: string;
@@ -29,6 +29,7 @@ const FIELD_ORDER: readonly SearchField[] = [
   'name',
   'oneLiner',
   'prompt',
+  'notes',
 ];
 
 const EXACT_SUBSTRING_WEIGHT: Record<SearchField, number> = {
@@ -37,6 +38,7 @@ const EXACT_SUBSTRING_WEIGHT: Record<SearchField, number> = {
   name: 60,
   oneLiner: 40,
   prompt: 20,
+  notes: 12,
 };
 
 const TOKEN_WEIGHT: Record<SearchField, number> = {
@@ -45,6 +47,7 @@ const TOKEN_WEIGHT: Record<SearchField, number> = {
   name: 12,
   oneLiner: 8,
   prompt: 4,
+  notes: 2,
 };
 
 const SYNONYM_WEIGHT: Record<SearchField, number> = {
@@ -53,6 +56,7 @@ const SYNONYM_WEIGHT: Record<SearchField, number> = {
   name: 10,
   oneLiner: 6,
   prompt: 3,
+  notes: 1,
 };
 
 const COLLOQUIAL_SYNONYMS: ReadonlyArray<readonly [trigger: string, targets: readonly string[]]> = [
@@ -67,8 +71,9 @@ const COLLOQUIAL_SYNONYMS: ReadonlyArray<readonly [trigger: string, targets: rea
   ['假亮', ['粗糙度', '环境光', '塑料盒', '死黑']],
 ];
 
+const CJK_CHAR_RE = /[\u4e00-\u9fff]/;
 const CJK_RUN_RE = /[\u4e00-\u9fff]+/g;
-const LATIN_TOKEN_RE = /[a-z0-9][a-z0-9-]{1,}/g;
+const LATIN_TOKEN_RE = /[a-z0-9]+(?:[-.:/][a-z0-9]+)*/g;
 
 const searchIndex: readonly SearchIndexEntry[] = getCatalog().terms.map((term) => {
   const warzoneIds = new Set<WarzoneId>(term.guideWarzones);
@@ -76,6 +81,12 @@ const searchIndex: readonly SearchIndexEntry[] = getCatalog().terms.map((term) =
     warzoneIds.add(usage.warzoneId);
   }
   const promptText = term.promptUsages.map((u) => `${u.note} ${u.body}`).join(' ');
+  const notesText = [
+    term.howToUse ?? '',
+    term.benchmarkNote ?? '',
+    term.deepDive?.summary ?? '',
+    term.deepDive?.markdown ?? '',
+  ].join(' ');
   return {
     term,
     warzoneIds,
@@ -85,6 +96,7 @@ const searchIndex: readonly SearchIndexEntry[] = getCatalog().terms.map((term) =
       name: `${term.zhName} ${term.enName} ${term.id}`.toLowerCase(),
       oneLiner: term.oneLiner.toLowerCase(),
       prompt: promptText.toLowerCase(),
+      notes: notesText.toLowerCase(),
     },
     exactNames: [
       term.id.toLowerCase(),
@@ -135,8 +147,14 @@ function buildTokenPlan(normalizedQuery: string): {
     }
   }
 
+  const tokens = [...tokenSet];
+  const onlyToken = tokens[0];
+  if (tokens.length === 1 && onlyToken !== undefined && onlyToken.length < 2 && !CJK_CHAR_RE.test(onlyToken)) {
+    tokens.length = 0;
+  }
+
   return {
-    tokens: [...tokenSet],
+    tokens,
     synonyms: [...synonymSet],
   };
 }

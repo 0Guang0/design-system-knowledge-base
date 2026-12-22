@@ -1,6 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { DemoProps } from '../types';
+import {
+  getButtonStyle as getSharedButtonStyle,
+  useInteractedOnce,
+  VARS,
+} from './shared';
 
 type LayoutMode = 'grid' | 'bento';
 
@@ -43,24 +47,6 @@ const CARDS: readonly CardSpec[] = [
   },
 ];
 
-const VARS = {
-  page: 'var(--bg-page, #F7F5F0)',
-  surface: 'var(--bg-surface, #FFFFFF)',
-  subtle: 'var(--bg-subtle, #EFECE4)',
-  ink: 'var(--ink-primary, #141413)',
-  ink2: 'var(--ink-secondary, #4A4945)',
-  muted: 'var(--ink-muted, #6E6C66)',
-  accent: 'var(--accent, #C84B31)',
-  accentContrast: 'var(--accent-contrast, #FFFFFF)',
-  accentSoft: 'var(--accent-soft, rgba(200, 75, 49, 0.12))',
-  hairline: 'var(--border-hairline, rgba(20, 20, 19, 0.12))',
-  strong: 'var(--border-strong, rgba(20, 20, 19, 0.24))',
-  good: 'var(--status-good, #1E7A46)',
-  bad: 'var(--status-bad, #B92B27)',
-  sans: 'var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif)',
-  mono: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
-} as const;
-
 type DiagnosisState =
   | { readonly kind: 'good'; readonly title: string; readonly detail: string }
   | { readonly kind: 'bad'; readonly title: string; readonly detail: string }
@@ -88,26 +74,15 @@ function diagnoseProximity(padding: number, gap: number): DiagnosisState {
   };
 }
 
-function getButtonStyle(active: boolean): CSSProperties {
-  return {
-    minHeight: 44,
+const getButtonStyle = (active: boolean) =>
+  getSharedButtonStyle(active, {
     padding: '0 12px',
-    borderRadius: 6,
-    border: `1px solid ${active ? VARS.accent : VARS.hairline}`,
-    background: active ? VARS.accent : VARS.subtle,
-    color: active ? VARS.accentContrast : VARS.ink,
-    fontFamily: VARS.sans,
     fontSize: 13,
-    fontWeight: active ? 600 : 500,
-    cursor: 'pointer',
-    boxSizing: 'border-box',
     flex: '1 1 130px',
-    minWidth: 0,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
-  };
-}
+  });
 
 export function GestaltLab({ focusAspect, onInteracted }: DemoProps) {
   const [padding, setPadding] = useState<number>(16);
@@ -115,7 +90,7 @@ export function GestaltLab({ focusAspect, onInteracted }: DemoProps) {
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(
     focusAspect === 'bento' ? 'bento' : 'grid'
   );
-  const interactedRef = useRef(false);
+  const markInteracted = useInteractedOnce(onInteracted);
   const paddingInputId = useId();
   const gapInputId = useId();
 
@@ -124,13 +99,6 @@ export function GestaltLab({ focusAspect, onInteracted }: DemoProps) {
       setLayoutMode('bento');
     }
   }, [focusAspect]);
-
-  const markInteracted = () => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  };
 
   const isRhythmFocus = focusAspect === 'rhythm';
   const diagnosis = diagnoseProximity(padding, gap);
@@ -332,7 +300,7 @@ export function GestaltLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={{
               width: '100%',
-              height: 28,
+              minHeight: 44,
               accentColor: VARS.accent,
               cursor: 'pointer',
               margin: 0,
@@ -383,7 +351,7 @@ export function GestaltLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={{
               width: '100%',
-              height: 28,
+              minHeight: 44,
               accentColor: VARS.accent,
               cursor: 'pointer',
               margin: 0,

@@ -1,27 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import type { DemoProps } from '../types';
+import {
+  getButtonStyle as getSharedButtonStyle,
+  useInteractedOnce,
+  VARS,
+} from './shared';
 
 type ViewportMode = 'desktop' | 'mobile';
 type ConstraintMode = 'safe' | 'unsafe';
-
-const VARS = {
-  page: 'var(--bg-page, #F7F5F0)',
-  surface: 'var(--bg-surface, #FFFFFF)',
-  subtle: 'var(--bg-subtle, #EFECE4)',
-  ink: 'var(--ink-primary, #141413)',
-  ink2: 'var(--ink-secondary, #4A4945)',
-  muted: 'var(--ink-muted, #6E6C66)',
-  accent: 'var(--accent, #C84B31)',
-  accentContrast: 'var(--accent-contrast, #FFFFFF)',
-  accentSoft: 'var(--accent-soft, rgba(200, 75, 49, 0.12))',
-  hairline: 'var(--border-hairline, rgba(20, 20, 19, 0.12))',
-  strong: 'var(--border-strong, rgba(20, 20, 19, 0.24))',
-  good: 'var(--status-good, #1E7A46)',
-  bad: 'var(--status-bad, #B92B27)',
-  sans: 'var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif)',
-  mono: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
-} as const;
 
 type RatioVerdict =
   | { readonly kind: 'good'; readonly label: string }
@@ -38,24 +24,11 @@ function evaluateRatio(ratio: number): RatioVerdict {
   return { kind: 'mid', label: '层级偏弱，建议 ≥ 2.0×' };
 }
 
-function getButtonStyle(active: boolean): CSSProperties {
-  return {
-    minHeight: 44,
+const getButtonStyle = (active: boolean) =>
+  getSharedButtonStyle(active, {
     padding: '0 10px',
-    borderRadius: 6,
-    border: `1px solid ${active ? VARS.accent : VARS.hairline}`,
-    background: active ? VARS.accent : VARS.subtle,
-    color: active ? VARS.accentContrast : VARS.ink,
-    fontFamily: VARS.sans,
-    fontSize: 12,
-    fontWeight: active ? 600 : 500,
-    cursor: 'pointer',
-    boxSizing: 'border-box',
-    flex: '1 1 0',
-    minWidth: 0,
     lineHeight: 1.25,
-  };
-}
+  });
 
 export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
   const [ratio, setRatio] = useState<number>(2.2);
@@ -68,7 +41,7 @@ export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
   );
   const [overflowPx, setOverflowPx] = useState<number>(0);
 
-  const interactedRef = useRef(false);
+  const markInteracted = useInteractedOnce(onInteracted);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const ratioInputId = useId();
   const bodyInputId = useId();
@@ -79,13 +52,6 @@ export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
       setConstraintMode('unsafe');
     }
   }, [focusAspect]);
-
-  const markInteracted = () => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  };
 
   const heroPx = Math.round(bodySize * ratio);
   const previewHeroPx =
@@ -242,7 +208,7 @@ export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={getButtonStyle(viewportMode === 'mobile')}
           >
-            390px 窄屏模拟
+            窄屏卡片预览 (276px)
           </button>
         </div>
 
@@ -314,7 +280,7 @@ export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={{
               width: '100%',
-              height: 28,
+              minHeight: 44,
               accentColor: VARS.accent,
               cursor: 'pointer',
               margin: 0,
@@ -358,7 +324,7 @@ export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={{
               width: '100%',
-              height: 28,
+              minHeight: 44,
               accentColor: VARS.accent,
               cursor: 'pointer',
               margin: 0,
@@ -393,7 +359,7 @@ export function TypeScaleLab({ focusAspect, onInteracted }: DemoProps) {
             fontFamily: VARS.mono,
           }}
         >
-          <span>{viewportMode === 'mobile' ? '视口：390px 窄屏框' : '视口：桌面自适应'}</span>
+          <span>{viewportMode === 'mobile' ? '视口：窄屏卡片预览 (276px)' : '视口：桌面自适应'}</span>
           <span>{constraintMode === 'safe' ? 'clamp + min-width: 0' : 'width: 360px / nowrap'}</span>
         </div>
 

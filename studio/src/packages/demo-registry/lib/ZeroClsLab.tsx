@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DemoProps } from '../types';
+import { useInteractedOnce, usePrefersReducedMotion } from './shared';
 
 type ClsMode = 'bad' | 'good';
 type LoadPhase = 'loading' | 'loaded';
@@ -35,36 +36,14 @@ const modeBtnBase: CSSProperties = {
 };
 
 export function ZeroClsLab({ onInteracted }: DemoProps) {
-  const interactedRef = useRef(false);
   const timerRef = useRef<number>(0);
   const shiftedAtRef = useRef<number>(0);
+  const reducedMotion = usePrefersReducedMotion();
+  const markInteracted = useInteractedOnce(onInteracted);
 
   const [mode, setMode] = useState<ClsMode>('bad');
   const [phase, setPhase] = useState<LoadPhase>('loading');
   const [outcome, setOutcome] = useState<ClickOutcome>({ kind: 'none' });
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (event: MediaQueryListEvent): void => setReducedMotion(event.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  const markInteracted = useCallback(() => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  }, [onInteracted]);
 
   const startLoad = useCallback((nextMode: ClsMode) => {
     if (timerRef.current !== 0) {
@@ -193,7 +172,7 @@ export function ZeroClsLab({ onInteracted }: DemoProps) {
       >
         {mode === 'bad' ? (
           phase === 'loaded' ? (
-            <BannerCard visible reducedMotion={reducedMotion} instant />
+            <BannerCard instant />
           ) : null
         ) : (
           <div
@@ -217,7 +196,7 @@ export function ZeroClsLab({ onInteracted }: DemoProps) {
                 pointerEvents: phase === 'loaded' ? 'auto' : 'none',
               }}
             >
-              <BannerCard visible reducedMotion={reducedMotion} fill />
+              <BannerCard fill />
             </div>
           </div>
         )}
@@ -370,17 +349,12 @@ function SkeletonBanner({ active, reducedMotion }: { active: boolean; reducedMot
 }
 
 function BannerCard({
-  visible,
-  reducedMotion,
   instant = false,
   fill = false,
 }: {
-  visible: boolean;
-  reducedMotion: boolean;
   instant?: boolean;
   fill?: boolean;
 }) {
-  if (!visible) return null;
   return (
     <div
       style={{
@@ -397,7 +371,6 @@ function BannerCard({
         gap: 4,
         background: 'var(--accent-soft, rgba(200, 75, 49, 0.12))',
         border: '1px solid var(--accent, #C84B31)',
-        transition: instant || reducedMotion ? 'none' : 'opacity 300ms ease',
       }}
     >
       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent, #C84B31)' }}>

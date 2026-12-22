@@ -1,30 +1,29 @@
+import { memo } from 'react';
 import type { SearchHit } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
+import { stripMarkdown } from './markdown';
 import { MASTERY_SHORT_LABELS } from './masteryLabels';
+
+export interface StrippedTermText {
+  zhName: string;
+  symptom: string;
+}
 
 export interface TermCardGridProps {
   hits: SearchHit[];
   demoTermIds: ReadonlySet<string>;
   masteryRecords: Record<string, MasteryLevel>;
+  strippedText?: ReadonlyMap<string, StrippedTermText>;
   onSelectTerm: (termId: string) => void;
   onResetFilters: () => void;
   hasActiveFilter: boolean;
 }
 
-function stripMarkdown(text: string): string {
-  return text
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^\s*[-*]\s+/gm, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-export function TermCardGrid({
+export const TermCardGrid = memo(function TermCardGrid({
   hits,
   demoTermIds,
   masteryRecords,
+  strippedText,
   onSelectTerm,
   onResetFilters,
   hasActiveFilter,
@@ -66,6 +65,7 @@ export function TermCardGrid({
             {hits.map(({ term }) => {
               const hasDemo = demoTermIds.has(term.id);
               const level: MasteryLevel = masteryRecords[term.id] ?? 'unseen';
+              const display = strippedText?.get(term.id);
               return (
                 <button
                   key={term.id}
@@ -86,9 +86,13 @@ export function TermCardGrid({
                   </div>
 
                   <p className="card-nickname">{term.nickname}</p>
-                  <h3 className="card-title">{stripMarkdown(term.zhName)}</h3>
+                  <h3 className="card-title">
+                    {display?.zhName ?? stripMarkdown(term.zhName)}
+                  </h3>
                   <p className="card-en">{term.enName}</p>
-                  <p className="card-symptom">{stripMarkdown(term.symptom)}</p>
+                  <p className="card-symptom">
+                    {display?.symptom ?? stripMarkdown(term.symptom)}
+                  </p>
 
                   <div className="card-footer">
                     <span>{term.promptUsages.length} 条发令行</span>
@@ -102,4 +106,4 @@ export function TermCardGrid({
       </div>
     </section>
   );
-}
+});

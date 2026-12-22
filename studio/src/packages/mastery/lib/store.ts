@@ -1,6 +1,6 @@
 export type MasteryLevel = 'unseen' | 'understood' | 'practiced';
 
-export interface MasteryExportV1 {
+interface MasteryExportV1 {
   schemaVersion: 1;
   exportedAt: string;
   records: Record<string, MasteryLevel>;
@@ -56,7 +56,10 @@ function persistRecords(records: Record<string, MasteryLevel>, storage?: Storage
   }
 }
 
-export function loadMastery(storage?: StorageAdapter): Record<string, MasteryLevel> {
+export function loadMastery(
+  storage?: StorageAdapter,
+  validTermIds?: ReadonlySet<string>,
+): Record<string, MasteryLevel> {
   try {
     const raw = resolveStorage(storage)?.getItem(STORAGE_KEY);
     if (raw === null || raw === undefined) {
@@ -69,6 +72,9 @@ export function loadMastery(storage?: StorageAdapter): Record<string, MasteryLev
     const result: Record<string, MasteryLevel> = {};
     for (const [termId, value] of Object.entries(parsed)) {
       if (DANGEROUS_KEYS.has(termId)) {
+        continue;
+      }
+      if (validTermIds && !validTermIds.has(termId)) {
         continue;
       }
       if (isMasteryLevel(value)) {
@@ -177,7 +183,14 @@ export function importMasteryJson(
     validEntries.push([termId, value]);
   }
 
-  const nextRecords: Record<string, MasteryLevel> = mode === 'replace' ? {} : { ...current };
+  const nextRecords: Record<string, MasteryLevel> = {};
+  if (mode === 'merge') {
+    for (const [termId, level] of Object.entries(current)) {
+      if (!DANGEROUS_KEYS.has(termId) && validTermIds.has(termId)) {
+        nextRecords[termId] = level;
+      }
+    }
+  }
 
   for (const [termId, incomingLevel] of validEntries) {
     if (mode === 'replace') {
@@ -203,11 +216,18 @@ export function importMasteryJson(
 export function summarizeMastery(
   records: Record<string, MasteryLevel>,
   totalTerms: number,
+  validTermIds?: ReadonlySet<string>,
 ): { unseen: number; understood: number; practiced: number } {
   let understood = 0;
   let practiced = 0;
 
-  for (const level of Object.values(records)) {
+  for (const [termId, level] of Object.entries(records)) {
+    if (DANGEROUS_KEYS.has(termId)) {
+      continue;
+    }
+    if (validTermIds && !validTermIds.has(termId)) {
+      continue;
+    }
     switch (level) {
       case 'practiced':
         practiced += 1;

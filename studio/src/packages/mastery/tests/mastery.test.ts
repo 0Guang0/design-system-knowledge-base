@@ -137,4 +137,109 @@ describe('mastery package entrypoint', () => {
     expect(badEnum.error).toBeDefined();
     expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
   });
+
+  it('guards against DANGEROUS_KEYS in load, set, and import', () => {
+    const { adapter, data } = createMemoryStorage();
+    const validIds = new Set(['gestalt']);
+
+    data.set(
+      STORAGE_KEY,
+      '{"__proto__":"practiced","constructor":"understood","prototype":"practiced","gestalt":"understood"}',
+    );
+    const loaded = loadMastery(adapter);
+    expect(Object.keys(loaded)).toEqual(['gestalt']);
+    expect(Object.prototype.hasOwnProperty.call(loaded, '__proto__')).toBe(false);
+
+    const afterSetProto = setTermMastery(loaded, '__proto__', 'practiced', adapter);
+    const afterSetCtor = setTermMastery(afterSetProto, 'constructor', 'practiced', adapter);
+    const afterSetPrototype = setTermMastery(afterSetCtor, 'prototype', 'practiced', adapter);
+    expect(Object.keys(afterSetPrototype)).toEqual(['gestalt']);
+
+    const importRes = importMasteryJson(
+      '{"schemaVersion":1,"exportedAt":"","records":{"__proto__":"practiced","constructor":"understood","prototype":"practiced","gestalt":"practiced"}}',
+      validIds,
+      'merge',
+      loaded,
+      adapter,
+    );
+    expect(importRes.ok).toBe(true);
+    expect(importRes.importedCount).toBe(1);
+    expect(importRes.ignoredUnknownIds).toEqual(['__proto__', 'constructor', 'prototype']);
+    expect(Object.keys(importRes.records)).toEqual(['gestalt']);
+  });
+
+  it('rejects non-object payloads and missing or non-object records', () => {
+    const { adapter } = createMemoryStorage();
+    const validIds = new Set(['gestalt']);
+    const initial = { gestalt: 'understood' as const };
+
+    for (const raw of ['null', '[]', '"str"']) {
+      const res = importMasteryJson(raw, validIds, 'merge', initial, adapter);
+      expect(res.ok).toBe(false);
+      expect(res.records).toEqual(initial);
+    }
+
+    for (const raw of [
+      '{"schemaVersion":1,"exportedAt":""}',
+      '{"schemaVersion":1,"exportedAt":"","records":null}',
+      '{"schemaVersion":1,"exportedAt":"","records":[]}',
+    ]) {
+      const res = importMasteryJson(raw, validIds, 'replace', initial, adapter);
+      expect(res.ok).toBe(false);
+      expect(res.records).toEqual(initial);
+    }
+  });
+
+  it('preserves existing levels for unseen/absent keys and drops stale current IDs in merge', () => {
+    const { adapter } = createMemoryStorage();
+    const validIds = new Set(['gestalt', 'bento', 'zero-cls']);
+    const current = {
+      gestalt: 'practiced' as const,
+      bento: 'understood' as const,
+      'removed-term': 'practiced' as const,
+    };
+    const payload = JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: '2026-12-22T00:00:00.000Z',
+      records: { gestalt: 'unseen', 'zero-cls': 'unseen' },
+    });
+
+    const res = importMasteryJson(payload, validIds, 'merge', current, adapter);
+    expect(res.ok).toBe(true);
+    expect(res.importedCount).toBe(2);
+    expect(res.records).toEqual({
+      gestalt: 'practiced',
+      bento: 'understood',
+      'zero-cls': 'unseen',
+    });
+  });
+
+  it('filters stale IDs on load/summarize and clamps unseen at zero', () => {
+    const { adapter, data } = createMemoryStorage();
+    const validIds = new Set(['gestalt', 'bento']);
+    data.set(
+      STORAGE_KEY,
+      JSON.stringify({ gestalt: 'practiced', 'stale-id': 'understood', bento: 'understood' }),
+    );
+
+    expect(loadMastery(adapter, validIds)).toEqual({
+      gestalt: 'practiced',
+      bento: 'understood',
+    });
+
+    expect(
+      summarizeMastery(
+        { gestalt: 'practiced', 'stale-id': 'understood', bento: 'understood' },
+        5,
+        validIds,
+      ),
+    ).toEqual({ unseen: 3, understood: 1, practiced: 1 });
+
+    expect(
+      summarizeMastery(
+        { gestalt: 'practiced', bento: 'understood', 'extra-id': 'practiced' },
+        2,
+      ),
+    ).toEqual({ unseen: 0, understood: 1, practiced: 2 });
+  });
 });

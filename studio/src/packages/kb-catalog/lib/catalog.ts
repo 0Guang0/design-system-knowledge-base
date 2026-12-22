@@ -54,7 +54,7 @@ export interface TermRecord {
   };
   prerequisites: string[];
   guideWarzones: WarzoneId[];
-  promptUsages: PromptUsage[];
+  promptUsages: readonly PromptUsage[];
   referenceAnchor?: string;
 }
 
@@ -86,243 +86,70 @@ export interface KBIR {
   }>;
 }
 
-const DOMAIN_IDS = new Set<string>([
-  'visual',
-  '3d',
-  'motion',
-  'perf',
-  'web',
-  'world',
-  'film',
-  'deck',
-  'game',
-  'qa',
-]);
-
-const WARZONE_IDS = new Set<string>(['web', 'world', 'film', 'deck', 'game']);
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isDomainId(value: unknown): value is DomainId {
-  return typeof value === 'string' && DOMAIN_IDS.has(value);
-}
-
-function isWarzoneId(value: unknown): value is WarzoneId {
-  return typeof value === 'string' && WARZONE_IDS.has(value);
-}
-
-function readString(obj: Record<string, unknown>, key: string, context: string): string {
-  const value = obj[key];
-  if (typeof value !== 'string') {
-    throw new Error(`Invalid kb-ir.json: expected string at ${context}.${key}`);
-  }
-  return value;
-}
-
-function readOptionalString(
-  obj: Record<string, unknown>,
-  key: string,
-  context: string,
-): string | undefined {
-  const value = obj[key];
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== 'string') {
-    throw new Error(`Invalid kb-ir.json: expected string at ${context}.${key}`);
-  }
-  return value;
-}
-
-function readNumber(obj: Record<string, unknown>, key: string, context: string): number {
-  const value = obj[key];
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new Error(`Invalid kb-ir.json: expected number at ${context}.${key}`);
-  }
-  return value;
-}
-
-function parsePromptUsage(input: unknown, context: string): PromptUsage {
-  if (!isRecord(input)) {
-    throw new Error(`Invalid kb-ir.json: expected object at ${context}`);
-  }
-  const warzoneId = input.warzoneId;
-  if (!isWarzoneId(warzoneId)) {
-    throw new Error(`Invalid kb-ir.json: invalid warzoneId at ${context}.warzoneId`);
-  }
-  const kind = input.kind;
-  if (kind !== 'base' && kind !== 'option') {
-    throw new Error(`Invalid kb-ir.json: invalid kind at ${context}.kind`);
-  }
-  const groupTitle = readOptionalString(input, 'groupTitle', context);
-  const optionTitle = readOptionalString(input, 'optionTitle', context);
-
-  return {
-    warzoneId,
-    warzoneLabel: readString(input, 'warzoneLabel', context),
-    kind,
-    ...(groupTitle !== undefined ? { groupTitle } : {}),
-    ...(optionTitle !== undefined ? { optionTitle } : {}),
-    note: readString(input, 'note', context),
-    body: readString(input, 'body', context),
-  };
-}
-
-function parseReferenceExcerpt(input: unknown, context: string): ReferenceExcerpt {
-  if (!isRecord(input)) {
-    throw new Error(`Invalid kb-ir.json: expected object at ${context}`);
+function parsePromptUsage(entry: unknown, idx: number): PromptUsage {
+  if (
+    !isRecord(entry) ||
+    typeof entry.warzoneId !== 'string' ||
+    typeof entry.warzoneLabel !== 'string' ||
+    (entry.kind !== 'base' && entry.kind !== 'option') ||
+    typeof entry.note !== 'string' ||
+    typeof entry.body !== 'string'
+  ) {
+    throw new Error(`Invalid kb-ir.json: invalid prompt at prompts[${idx}]`);
   }
   return {
-    anchor: readString(input, 'anchor', context),
-    file: readString(input, 'file', context),
-    heading: readString(input, 'heading', context),
-    markdown: readString(input, 'markdown', context),
-  };
-}
-
-function parseTermRecord(input: unknown, context: string): TermRecord {
-  if (!isRecord(input)) {
-    throw new Error(`Invalid kb-ir.json: expected object at ${context}`);
-  }
-  const domain = input.domain;
-  if (!isDomainId(domain)) {
-    throw new Error(`Invalid kb-ir.json: invalid domain at ${context}.domain`);
-  }
-
-  const rawLearnSource = input.learnSource;
-  if (!isRecord(rawLearnSource)) {
-    throw new Error(`Invalid kb-ir.json: expected object at ${context}.learnSource`);
-  }
-
-  const rawPrerequisites = input.prerequisites;
-  if (!Array.isArray(rawPrerequisites) || !rawPrerequisites.every((p) => typeof p === 'string')) {
-    throw new Error(`Invalid kb-ir.json: expected string[] at ${context}.prerequisites`);
-  }
-
-  const rawGuideWarzones = input.guideWarzones;
-  if (!Array.isArray(rawGuideWarzones) || !rawGuideWarzones.every(isWarzoneId)) {
-    throw new Error(`Invalid kb-ir.json: expected WarzoneId[] at ${context}.guideWarzones`);
-  }
-
-  const rawPromptUsages = input.promptUsages;
-  if (!Array.isArray(rawPromptUsages)) {
-    throw new Error(`Invalid kb-ir.json: expected array at ${context}.promptUsages`);
-  }
-
-  const howToUse = readOptionalString(input, 'howToUse', context);
-  const benchmarkNote = readOptionalString(input, 'benchmarkNote', context);
-  const referenceAnchor = readOptionalString(input, 'referenceAnchor', context);
-
-  let deepDive: TermRecord['deepDive'];
-  if (input.deepDive !== undefined) {
-    if (!isRecord(input.deepDive)) {
-      throw new Error(`Invalid kb-ir.json: expected object at ${context}.deepDive`);
-    }
-    deepDive = {
-      summary: readString(input.deepDive, 'summary', `${context}.deepDive`),
-      markdown: readString(input.deepDive, 'markdown', `${context}.deepDive`),
-    };
-  }
-
-  return {
-    id: readString(input, 'id', context),
-    domain,
-    domainLabel: readString(input, 'domainLabel', context),
-    nickname: readString(input, 'nickname', context),
-    zhName: readString(input, 'zhName', context),
-    enName: readString(input, 'enName', context),
-    oneLiner: readString(input, 'oneLiner', context),
-    learnSource: {
-      file: readString(rawLearnSource, 'file', `${context}.learnSource`),
-      anchor: readString(rawLearnSource, 'anchor', `${context}.learnSource`),
-      heading: readString(rawLearnSource, 'heading', `${context}.learnSource`),
-    },
-    symptom: readString(input, 'symptom', context),
-    metaphor: readString(input, 'metaphor', context),
-    ...(howToUse !== undefined ? { howToUse } : {}),
-    ...(benchmarkNote !== undefined ? { benchmarkNote } : {}),
-    ...(deepDive !== undefined ? { deepDive } : {}),
-    prerequisites: [...rawPrerequisites],
-    guideWarzones: [...rawGuideWarzones],
-    promptUsages: rawPromptUsages.map((u, i) => parsePromptUsage(u, `${context}.promptUsages[${i}]`)),
-    ...(referenceAnchor !== undefined ? { referenceAnchor } : {}),
+    warzoneId: entry.warzoneId as WarzoneId,
+    warzoneLabel: entry.warzoneLabel,
+    kind: entry.kind,
+    ...(typeof entry.groupTitle === 'string' ? { groupTitle: entry.groupTitle } : {}),
+    ...(typeof entry.optionTitle === 'string' ? { optionTitle: entry.optionTitle } : {}),
+    note: entry.note,
+    body: entry.body,
   };
 }
 
 function parseKBIR(input: unknown): KBIR {
-  if (!isRecord(input)) {
-    throw new Error('Invalid kb-ir.json: root must be an object');
+  if (!isRecord(input) || input.schemaVersion !== 1) {
+    throw new Error('Invalid kb-ir.json: expected root object with schemaVersion === 1');
   }
-  if (input.schemaVersion !== 1) {
-    throw new Error('Invalid kb-ir.json: unsupported schemaVersion');
+  if (
+    !isRecord(input.stats) ||
+    !Array.isArray(input.domains) ||
+    !isRecord(input.references) ||
+    !Array.isArray(input.terms) ||
+    !Array.isArray(input.warzones) ||
+    !Array.isArray(input.prompts)
+  ) {
+    throw new Error('Invalid kb-ir.json: missing required top-level collections');
   }
-  const rawStats = input.stats;
-  if (!isRecord(rawStats)) {
-    throw new Error('Invalid kb-ir.json: stats must be an object');
-  }
-  if (!Array.isArray(input.domains)) {
-    throw new Error('Invalid kb-ir.json: domains must be an array');
-  }
-  const domains: KBIR['domains'] = input.domains.map((entry, idx) => {
-    const ctx = `domains[${idx}]`;
-    if (!isRecord(entry) || !isDomainId(entry.id)) {
-      throw new Error(`Invalid kb-ir.json: invalid domain entry at ${ctx}`);
+
+  const promptPool: readonly PromptUsage[] = input.prompts.map(parsePromptUsage);
+  const terms: TermRecord[] = input.terms.map((entry, idx) => {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !Array.isArray(entry.promptUsageIds)) {
+      throw new Error(`Invalid kb-ir.json: invalid term entry at terms[${idx}]`);
     }
-    return {
-      id: entry.id,
-      label: readString(entry, 'label', ctx),
-      count: readNumber(entry, 'count', ctx),
-    };
-  });
-
-  if (!isRecord(input.references)) {
-    throw new Error('Invalid kb-ir.json: references must be an object');
-  }
-  const references: Record<string, ReferenceExcerpt> = {};
-  for (const [key, value] of Object.entries(input.references)) {
-    references[key] = parseReferenceExcerpt(value, `references.${key}`);
-  }
-
-  if (!Array.isArray(input.terms)) {
-    throw new Error('Invalid kb-ir.json: terms must be an array');
-  }
-  const terms = input.terms.map((entry, idx) => parseTermRecord(entry, `terms[${idx}]`));
-
-  if (!Array.isArray(input.warzones)) {
-    throw new Error('Invalid kb-ir.json: warzones must be an array');
-  }
-  const warzones: KBIR['warzones'] = input.warzones.map((entry, idx) => {
-    const ctx = `warzones[${idx}]`;
-    if (!isRecord(entry) || !isWarzoneId(entry.id)) {
-      throw new Error(`Invalid kb-ir.json: invalid warzone entry at ${ctx}`);
-    }
-    return {
-      id: entry.id,
-      label: readString(entry, 'label', ctx),
-      file: readString(entry, 'file', ctx),
-      baseCount: readNumber(entry, 'baseCount', ctx),
-      optionCount: readNumber(entry, 'optionCount', ctx),
-    };
+    const resolved: PromptUsage[] = entry.promptUsageIds.map((pid) => {
+      if (typeof pid !== 'number' || !Number.isInteger(pid) || pid < 0 || pid >= promptPool.length) {
+        throw new Error(`Invalid kb-ir.json: invalid promptUsageId ${String(pid)} at terms[${idx}]`);
+      }
+      const usage = promptPool[pid];
+      if (!usage) {
+        throw new Error(`Invalid kb-ir.json: missing prompt at index ${pid} for terms[${idx}]`);
+      }
+      return usage;
+    });
+    const { promptUsageIds: _ignored, ...rest } = entry;
+    return { ...(rest as unknown as TermRecord), promptUsages: resolved };
   });
 
   return {
+    ...(input as unknown as KBIR),
     schemaVersion: 1,
-    contentHash: readString(input, 'contentHash', 'root'),
-    stats: {
-      totalTerms: readNumber(rawStats, 'totalTerms', 'stats'),
-      uniqueLearnAnchors: readNumber(rawStats, 'uniqueLearnAnchors', 'stats'),
-      withSymptom: readNumber(rawStats, 'withSymptom', 'stats'),
-      withHowToUse: readNumber(rawStats, 'withHowToUse', 'stats'),
-      withDeepDive: readNumber(rawStats, 'withDeepDive', 'stats'),
-      withReference: readNumber(rawStats, 'withReference', 'stats'),
-      withPromptUsage: readNumber(rawStats, 'withPromptUsage', 'stats'),
-    },
-    domains,
-    references,
     terms,
-    warzones,
   };
 }
 

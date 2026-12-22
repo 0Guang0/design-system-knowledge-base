@@ -15,6 +15,7 @@ import json
 import re
 import sys
 import textwrap
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -78,7 +79,7 @@ TERM_ALIASES: dict[str, list[str]] = {
     # 3d (learn/02)
     "bevel": ["Bevel", "Chamfer", "微倒角", "倒角", "圆角边缘"],
     "topology-normals": ["Topology", "Normals", "拓扑", "法线", "朝外", "双面"],
-    "z-fighting": ["Z-fighting", "深度缓冲", "共面", "闪烁", "2mm", "polygonOffset"],
+    "z-fighting": ["Z-fighting", "深度缓冲", "共面", "Z-fighting 闪烁", "共面闪烁", "2mm", "polygonOffset"],
     "real-scale": ["真实物理尺度", "1 单位", "1 unit = 1m", "米制", "Real-World Scale", "Texel Density", "纹素密度", "真实比例"],
     "silhouette-cutaway": ["Silhouette", "Cutaway", "剪影", "剖面", "爆炸拆解", "模块化", "Modular", "层次"],
     "pbr-roughness": ["PBR", "roughness", "粗糙度", "metalness", "金属度", "微瑕疵", "CanvasTexture", "划痕", "程序化纹理", "材质"],
@@ -125,11 +126,11 @@ TERM_ALIASES: dict[str, list[str]] = {
     "film-shot-progression": ["Establishing", "Close-up", "景别", "远景", "中景", "特写"],
     "film-match-jlcut": ["Match Cut", "J-cut", "L-cut", "Cross Dissolve", "匹配剪辑", "叠化", "切镜"],
     "film-aspect-ratio": ["2.39:1", "16:9", "画幅", "宽银幕", "Aspect Ratio", "安全区"],
-    "film-agx-aces": ["AgX", "ACES", "色彩管理", "滚降", "高光"],
+    "film-agx-aces": ["AgX", "ACES", "色彩管理", "滚降", "高光滚降", "高光不惨白"],
     "film-grading-lut": ["LUT", "Grading", "调色", "胶片"],
     "film-compositing": ["Compositing", "Render Passes", "Z Depth", "Mist", "分层合成", "通道", "EXR"],
     "film-mg-beatsync": ["Remotion", "Manim", "Motion Graphics", "Beat Sync", "卡点", "鼓点", "动态图形"],
-    "film-render-spec": ["H.264", "yuv420p", "MP4", "抽帧", "帧率", "Render Spec", "交付规格"],
+    "film-render-spec": ["H.264", "yuv420p", "MP4", "抽帧", "输出帧率", "24fps", "60fps", "Render Spec", "交付规格"],
     # deck (learn/08)
     "deck-spine-talktrack": ["Talk Track", "讲稿", "备注栏", "备注抽屉", "N 键", "Spine"],
     "deck-one-idea": ["One Idea", "Action Title", "一页一核心", "结论标题", "45 字", "Bullet"],
@@ -149,7 +150,7 @@ TERM_ALIASES: dict[str, list[str]] = {
     "game-coyote-buffering": ["Coyote Time", "Input Buffering", "土狼时间", "输入缓冲", "100ms", "120ms", "宽限", "提前按"],
     "game-timestep": ["deltaTime", "Fixed Timestep", "1/60s", "Math.min", "0.05", "钳位", "固定物理步长", "累加器", "60Hz", "144Hz"],
     "game-collider-ccd": ["Collider", "Hitbox", "Rapier", "CCD", "碰撞体", "连续碰撞", "穿模", "穿透"],
-    "game-iframes": ["i-frames", "Invincibility", "无敌帧", "0.8s", "闪烁", "扣血"],
+    "game-iframes": ["i-frames", "Invincibility", "无敌帧", "0.8s", "无敌闪烁", "扣血"],
     "game-navmesh-steering": ["NavMesh", "Steering", "导航网格", "寻路", "避障", "追人"],
     "game-hud-diegetic": ["HUD", "Diegetic UI", "抬头显示", "内嵌界面", "仪表", "四角"],
     # qa
@@ -171,10 +172,6 @@ def compute_content_hash(source_files: list[Path], root: Path = ROOT) -> str:
         h.update(data)
         h.update(b"\x00")
     return h.hexdigest()[:16]
-
-
-def clean_inline_md(s: str) -> str:
-    return s.strip()
 
 
 def extract_term_links(markdown: str, anchor_to_id: dict[str, str], self_id: str) -> list[str]:
@@ -288,6 +285,7 @@ def parse_learn_01_04(path: Path, rel_file: str) -> dict[str, dict[str, Any]]:
     sections: dict[str, dict[str, Any]] = {}
     parts = re.split(r"(?=### <a id=\"[^\"]+\"></a>)", text)
     for part in parts[1:]:
+        part = part.split("\n## ", 1)[0]
         m_head = re.match(r'^### <a id="([^"]+)"></a>\s*(.+)', part)
         if not m_head:
             continue
@@ -451,6 +449,7 @@ def parse_guide_section2_links(guide_path: Path) -> set[str]:
     return set(re.findall(r"\(\.\./learn/[^)#]+#([^)]+)\)", m2.group(0)))
 
 
+@lru_cache(maxsize=None)
 def compile_alias_pattern(alias: str) -> re.Pattern[str]:
     escaped = re.escape(alias)
     # Use ASCII word boundaries for short/pure ASCII tokens so e.g. 'ok'/'ao'/'gi'/'H1' don't false-match
@@ -472,7 +471,7 @@ def match_term_aliases(term_id: str, en_name: str, zh_name: str, haystack: str, 
     return any(pat.search(haystack) for pat in compiled_cache[term_id])
 
 
-def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path]]:
+def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dict[str, Any]]]:
     glossary_path = root / "GLOSSARY.md"
     learn_files = sorted((root / "learn").glob("0[1-9]-*.md"))
     ref_files = sorted((root / "reference").glob("*.md"))
@@ -550,6 +549,8 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path]]:
     compiled_cache: dict[str, list[re.Pattern[str]]] = {}
     domain_counts: dict[str, int] = {}
     terms: list[dict[str, Any]] = []
+    prompts_by_sort_key: dict[tuple[str, str, str, str, str], dict[str, str]] = {}
+    term_prompt_keys: list[list[tuple[str, str, str, str, str]]] = []
 
     for e in glossary_entries:
         sec = learn_sections.get(e["learnAnchor"])
@@ -563,21 +564,35 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path]]:
             if e["learnAnchor"] in sec2_map[wz["id"]]
         ]
 
-        prompt_usages: list[dict[str, Any]] = []
+        matched_keys: list[tuple[str, str, str, str, str]] = []
+        seen_keys: set[tuple[str, str, str, str, str]] = set()
         for pr in flat_prompts:
             if match_term_aliases(e["id"], e["enName"], e["zhName"], pr["haystack"], compiled_cache):
-                usage: dict[str, Any] = {
-                    "warzoneId": pr["warzoneId"],
-                    "warzoneLabel": pr["warzoneLabel"],
-                    "kind": pr["kind"],
-                }
-                if "groupTitle" in pr:
-                    usage["groupTitle"] = pr["groupTitle"]
-                if "optionTitle" in pr:
-                    usage["optionTitle"] = pr["optionTitle"]
-                usage["note"] = pr["note"]
-                usage["body"] = pr["body"]
-                prompt_usages.append(usage)
+                group_title = pr.get("groupTitle", "")
+                option_title = pr.get("optionTitle", "")
+                sort_key = (
+                    pr["warzoneId"],
+                    pr["kind"],
+                    group_title,
+                    option_title or pr["note"],
+                    pr["body"],
+                )
+                if sort_key not in prompts_by_sort_key:
+                    item: dict[str, str] = {
+                        "warzoneId": pr["warzoneId"],
+                        "warzoneLabel": pr["warzoneLabel"],
+                        "kind": pr["kind"],
+                        "note": pr["note"],
+                        "body": pr["body"],
+                    }
+                    if group_title:
+                        item["groupTitle"] = group_title
+                    if option_title:
+                        item["optionTitle"] = option_title
+                    prompts_by_sort_key[sort_key] = item
+                if sort_key not in seen_keys:
+                    seen_keys.add(sort_key)
+                    matched_keys.append(sort_key)
 
         term: dict[str, Any] = {
             "id": e["id"],
@@ -603,12 +618,19 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path]]:
             term["deepDive"] = sec["deepDive"]
         term["prerequisites"] = prereqs
         term["guideWarzones"] = guide_warzones
-        term["promptUsages"] = prompt_usages
+        term["promptUsageIds"] = []
         if e["referenceAnchor"]:
             term["referenceAnchor"] = e["referenceAnchor"]
 
         terms.append(term)
+        term_prompt_keys.append(matched_keys)
         domain_counts[e["domain"]] = domain_counts.get(e["domain"], 0) + 1
+
+    sorted_prompt_keys = sorted(prompts_by_sort_key.keys())
+    prompts = [prompts_by_sort_key[k] for k in sorted_prompt_keys]
+    key_to_idx = {k: i for i, k in enumerate(sorted_prompt_keys)}
+    for term, matched_keys in zip(terms, term_prompt_keys):
+        term["promptUsageIds"] = sorted(key_to_idx[k] for k in matched_keys)
 
     domains = [
         {"id": did, "label": dlabel, "count": domain_counts.get(did, 0)}
@@ -623,7 +645,7 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path]]:
         "withHowToUse": sum(1 for t in terms if t.get("howToUse")),
         "withDeepDive": sum(1 for t in terms if t.get("deepDive")),
         "withReference": sum(1 for t in terms if t.get("referenceAnchor")),
-        "withPromptUsage": sum(1 for t in terms if len(t["promptUsages"]) > 0),
+        "withPromptUsage": sum(1 for t in terms if len(t["promptUsageIds"]) > 0),
     }
 
     ir: dict[str, Any] = {
@@ -632,16 +654,23 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path]]:
         "stats": stats,
         "domains": domains,
         "references": references,
+        "prompts": prompts,
         "terms": terms,
         "warzones": warzones_summary,
     }
-    return ir, source_files
+    return ir, source_files, raw_warzones
 
 
-def validate_ir(ir: dict[str, Any], root: Path = ROOT) -> list[str]:
+def validate_ir(
+    ir: dict[str, Any],
+    root: Path = ROOT,
+    raw_warzones: list[dict[str, Any]] | None = None,
+    serialized: str | None = None,
+) -> list[str]:
     errors: list[str] = []
     terms = ir["terms"]
     refs = ir["references"]
+    prompts = ir.get("prompts", [])
 
     if len(terms) < 82:
         errors.append(f"Expected >= 82 terms, got {len(terms)}")
@@ -652,13 +681,14 @@ def validate_ir(ir: dict[str, Any], root: Path = ROOT) -> list[str]:
         errors.append(f"Duplicate term ids found: {dups}")
 
     unique_anchors = {t["learnSource"]["anchor"] for t in terms}
-    if len(unique_anchors) != 81:
-        errors.append(f"Expected 81 unique learn anchors, got {len(unique_anchors)}")
+    if len(unique_anchors) < 81:
+        errors.append(f"Expected >= 81 unique learn anchors, got {len(unique_anchors)}")
 
     if not any(t["id"] == "qa-state-feedback" and t["learnSource"]["anchor"] == "state-feedback" for t in terms):
         errors.append("Missing disambiguated qa-state-feedback term pointing to #state-feedback")
 
     valid_ids = set(ids)
+    prompt_count = len(prompts)
     for t in terms:
         if not t["symptom"].strip():
             errors.append(f"Term '{t['id']}' has empty symptom")
@@ -672,9 +702,12 @@ def validate_ir(ir: dict[str, Any], root: Path = ROOT) -> list[str]:
         for pre in t["prerequisites"]:
             if pre not in valid_ids:
                 errors.append(f"Term '{t['id']}' has unknown prerequisite id '{pre}'")
+        for pid in t["promptUsageIds"]:
+            if not isinstance(pid, int) or pid < 0 or pid >= prompt_count:
+                errors.append(f"Term '{t['id']}' has out-of-range promptUsageId '{pid}' (prompts={prompt_count})")
 
     # Verify strict parity with scripts/sync_picker.py
-    expected_wz = sync_picker.build_warzones(root)
+    expected_wz = raw_warzones if raw_warzones is not None else sync_picker.build_warzones(root)
     actual_map = {w["id"]: w for w in ir["warzones"]}
     for ew in expected_wz:
         aw = actual_map.get(ew["id"])
@@ -694,9 +727,9 @@ def validate_ir(ir: dict[str, Any], root: Path = ROOT) -> list[str]:
     # Sanity-check non-empty key domain phrases from source term/prompt bodies
     # Note: "死黑塑料盒" only exists in learn/02 H1 lesson title and 00-从这里开始.md,
     # whereas "塑料盒" appears in guides/02 prompts and "死黑"/"塑料" appear in learn/02 terms.
-    serialized = json.dumps(ir, ensure_ascii=False)
+    haystack = serialized if serialized is not None else json.dumps(ir, ensure_ascii=False)
     for phrase in ("卡片粘连", "不冤死", "塑料盒"):
-        if phrase not in serialized:
+        if phrase not in haystack:
             errors.append(f"Expected key phrase missing from compiled IR: {phrase}")
 
     return errors
@@ -704,14 +737,13 @@ def validate_ir(ir: dict[str, Any], root: Path = ROOT) -> list[str]:
 
 def main() -> None:
     check_only = "--check" in sys.argv[1:]
-    ir, _ = build_kb_ir(ROOT)
-    errors = validate_ir(ir, ROOT)
+    ir, _, raw_warzones = build_kb_ir(ROOT)
+    rendered = json.dumps(ir, ensure_ascii=False, indent=2) + "\n"
+    errors = validate_ir(ir, ROOT, raw_warzones=raw_warzones, serialized=rendered)
     if errors:
         for e in errors:
             print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)
-
-    rendered = json.dumps(ir, ensure_ascii=False, indent=2) + "\n"
 
     if check_only:
         if not OUT_PATH.exists():

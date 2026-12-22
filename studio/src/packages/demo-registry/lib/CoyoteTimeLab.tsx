@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DemoProps } from '../types';
+import {
+  useInteractedOnce,
+  usePrefersReducedMotion,
+  useThemeMode,
+} from './shared';
 
 interface Particle {
   x: number;
@@ -80,8 +85,10 @@ const cardStyle: CSSProperties = {
 export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const interactedRef = useRef(false);
   const paletteRef = useRef<Palette>(readPalette(null));
+  const themeMode = useThemeMode();
+  const reducedMotion = usePrefersReducedMotion();
+  const markInteracted = useInteractedOnce(onInteracted);
 
   const [coyoteOn, setCoyoteOn] = useState(true);
   const [bufferOn, setBufferOn] = useState(true);
@@ -90,12 +97,6 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
     text: '在崖边或落地前按 Space / 点击“跳跃”，实时测宽限毫秒数',
     tone: 'neutral',
   });
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
 
   const optsRef = useRef({ coyoteOn: true, bufferOn: true, juiceOn: true, reducedMotion: false });
   useEffect(() => {
@@ -103,38 +104,14 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
   }, [coyoteOn, bufferOn, juiceOn, reducedMotion]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (event: MediaQueryListEvent): void => setReducedMotion(event.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  useEffect(() => {
     paletteRef.current = readPalette(rootRef.current);
-    const observer = new MutationObserver(() => {
-      paletteRef.current = readPalette(rootRef.current);
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
-
-  const markInteracted = useCallback(() => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  }, [onInteracted]);
+  }, [themeMode]);
 
   const gameRef = useRef({
     x: 28,
     y: GROUND_Y,
     vy: 0,
     grounded: true,
-    wasGrounded: true,
-    coyoteTimer: 0,
     timeOffLedge: 0,
     bufferTimer: 0,
     bufferedPressAge: 0,
@@ -180,8 +157,6 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
     g.y = GROUND_Y;
     g.vy = 0;
     g.grounded = true;
-    g.wasGrounded = true;
-    g.coyoteTimer = 0;
     g.timeOffLedge = 0;
     g.bufferTimer = 0;
     g.bufferedPressAge = 0;
@@ -206,7 +181,6 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
     if (g.grounded) {
       g.vy = JUMP_VY;
       g.grounded = false;
-      g.coyoteTimer = 0;
       g.scaleX = opts.juiceOn ? 0.76 : 1;
       g.scaleY = opts.juiceOn ? 1.28 : 1;
       spawnDust(g.x, GROUND_Y, 6);
@@ -219,7 +193,6 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
       const ms = Math.round(g.timeOffLedge * 1000);
       if (opts.coyoteOn && g.timeOffLedge <= COYOTE_WINDOW_S) {
         g.vy = JUMP_VY;
-        g.coyoteTimer = 0;
         g.timeOffLedge = 0;
         g.scaleX = opts.juiceOn ? 0.76 : 1;
         g.scaleY = opts.juiceOn ? 1.28 : 1;
@@ -228,7 +201,7 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
       } else {
         setBanner(
           opts.coyoteOn
-            ? `离崖后 ${ms}ms 起跳 → 超过 120ms 宽限，坠崖`
+            ? `离崖后 ${ms}ms 起跳 → 超过 ${Math.round(COYOTE_WINDOW_S * 1000)}ms 宽限，坠崖`
             : `离崖后 ${ms}ms 起跳 → 没开土狼时间，直接坠崖冤死`,
           'bad',
           `MISS ${ms}ms`,
@@ -257,6 +230,17 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement
       ) {
+        return;
+      }
+      if (
+        target instanceof HTMLElement &&
+        target.closest(
+          'button, a, summary, [role="button"], [role="radio"], [role="tab"], [contenteditable]'
+        ) !== null
+      ) {
+        return;
+      }
+      if (document.querySelectorAll('[aria-modal="true"]').length > 1) {
         return;
       }
       event.preventDefault();
@@ -307,7 +291,6 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
           if (overSolid) {
             g.y = GROUND_Y;
             g.vy = 0;
-            g.coyoteTimer = COYOTE_WINDOW_S;
             g.timeOffLedge = 0;
             g.dustTick += dt;
             if (g.dustTick > 0.14) {
@@ -322,7 +305,6 @@ export function CoyoteTimeLab({ focusAspect, onInteracted }: DemoProps) {
 
         if (!g.grounded) {
           if (g.timeOffLedge > 0) g.timeOffLedge += dt;
-          if (g.coyoteTimer > 0) g.coyoteTimer = Math.max(0, g.coyoteTimer - dt);
           if (g.bufferTimer > 0) {
             g.bufferTimer = Math.max(0, g.bufferTimer - dt);
             g.bufferedPressAge += dt;
