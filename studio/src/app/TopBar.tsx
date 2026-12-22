@@ -1,0 +1,310 @@
+import { useEffect, useState, type ChangeEvent } from 'react';
+import type { ImportResult } from '../packages/mastery';
+import type { ThemeMode } from '../packages/theme';
+import { copyText } from './copy';
+
+export interface TopBarProps {
+  totalTerms: number;
+  demoCount: number;
+  summary: { unseen: number; understood: number; practiced: number };
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+  onExportJson: () => string;
+  onImportJson: (rawJson: string, mode: 'merge' | 'replace') => ImportResult;
+}
+
+type FeedbackState =
+  | { kind: 'idle' }
+  | { kind: 'ok'; message: string }
+  | { kind: 'err'; message: string };
+
+export function TopBar({
+  totalTerms,
+  demoCount,
+  summary,
+  theme,
+  onToggleTheme,
+  onExportJson,
+  onImportJson,
+}: TopBarProps) {
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
+  const [exportPreview, setExportPreview] = useState('');
+
+  useEffect(() => {
+    if (!backupOpen) {
+      return;
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setBackupOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [backupOpen]);
+
+  function openBackup() {
+    setExportPreview(onExportJson());
+    setFeedback({ kind: 'idle' });
+    setBackupOpen(true);
+  }
+
+  async function handleCopyExport() {
+    const json = onExportJson();
+    setExportPreview(json);
+    const copied = await copyText(json);
+    setFeedback(
+      copied
+        ? { kind: 'ok', message: '已复制 JSON 备份到剪贴板。' }
+        : { kind: 'err', message: '自动复制失败，请从下方文本框手动复制。' }
+    );
+  }
+
+  function handleDownloadExport() {
+    const json = onExportJson();
+    setExportPreview(json);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dsk-mastery-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setFeedback({ kind: 'ok', message: '已导出 .json 备份文件。' });
+  }
+
+  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setImportText(reader.result);
+        setFeedback({
+          kind: 'ok',
+          message: `已读取文件「${file.name}」，确认模式后点击导入。`,
+        });
+      }
+    };
+    reader.onerror = () => {
+      setFeedback({ kind: 'err', message: '读取文件失败，请直接粘贴 JSON。' });
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  }
+
+  function handleApplyImport() {
+    if (!importText.trim()) {
+      setFeedback({ kind: 'err', message: '请先粘贴 JSON 内容或选择备份文件。' });
+      return;
+    }
+    const result = onImportJson(importText, importMode);
+    if (result.ok) {
+      const unknownNote =
+        result.ignoredUnknownIds.length > 0
+          ? `（已忽略 ${result.ignoredUnknownIds.length} 个未知词条 ID）`
+          : '';
+      setFeedback({
+        kind: 'ok',
+        message: `导入成功：共更新 ${result.importedCount} 条记录${unknownNote}。`,
+      });
+      setExportPreview(onExportJson());
+    } else {
+      setFeedback({
+        kind: 'err',
+        message: result.error ?? '导入失败，请检查 JSON 格式。',
+      });
+    }
+  }
+
+  const nextThemeLabel =
+    theme === 'editorial' ? 'Precision Dark' : 'Editorial Paper';
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="container">
+          <div className="topbar-inner">
+            <div className="brand">
+              <span className="brand-mark" aria-hidden="true" />
+              <div className="brand-text">
+                <h1 className="brand-title">设计系统交互工作台</h1>
+                <p className="brand-stats">
+                  {totalTerms} 术语 · {demoCount} 沙盒
+                </p>
+              </div>
+            </div>
+
+            <div className="topbar-actions">
+              <div className="mastery-pills" aria-label="掌握度统计">
+                <span className="stat-pill stat-pill-practiced">
+                  已实战 {summary.practiced}
+                </span>
+                <span className="stat-pill stat-pill-understood">
+                  已懂 {summary.understood}
+                </span>
+                <span className="stat-pill">未了解 {summary.unseen}</span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-subtle"
+                onClick={openBackup}
+              >
+                进度备份
+              </button>
+
+              <button
+                type="button"
+                className="btn"
+                onClick={onToggleTheme}
+                aria-label={`切换到 ${nextThemeLabel} 主题`}
+              >
+                {theme === 'editorial' ? '暗色 · Precision' : '纸白 · Editorial'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {backupOpen ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setBackupOpen(false);
+            }
+          }}
+        >
+          <div
+            className="modal-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="backup-modal-title"
+          >
+            <div className="modal-header">
+              <h2 id="backup-modal-title" className="modal-title">
+                学习进度备份与迁移
+              </h2>
+              <button
+                type="button"
+                className="drawer-close"
+                onClick={() => setBackupOpen(false)}
+                aria-label="关闭备份对话框"
+              >
+                ×
+              </button>
+            </div>
+
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)' }}>
+              进度默认保存在浏览器本地。导出 JSON 可在团队成员或不同设备间迁移；合并模式遵循“高熟练度胜出”。
+            </p>
+
+            <div className="modal-section">
+              <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>导出当前进度</h3>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => void handleCopyExport()}
+                >
+                  复制 JSON
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={handleDownloadExport}
+                >
+                  下载 .json 文件
+                </button>
+              </div>
+              {exportPreview ? (
+                <textarea
+                  className="modal-textarea"
+                  readOnly
+                  aria-label="当前导出的 JSON 预览"
+                  value={exportPreview}
+                />
+              ) : null}
+            </div>
+
+            <div className="modal-section">
+              <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>导入进度 JSON</h3>
+              <div className="modal-actions">
+                <label className="file-label">
+                  选择 .json 文件
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    onChange={handleFileChange}
+                  />
+                </label>
+              </div>
+
+              <textarea
+                className="modal-textarea"
+                aria-label="粘贴要导入的 JSON 内容"
+                placeholder='{"schemaVersion":1,"exportedAt":"...","records":{...}}'
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+              />
+
+              <div className="mode-row" role="radiogroup" aria-label="导入模式">
+                <label className="radio-option">
+                  <input
+                    type="radio"
+                    name="import-mode"
+                    checked={importMode === 'merge'}
+                    onChange={() => setImportMode('merge')}
+                  />
+                  合并（高熟练度胜出）
+                </label>
+                <label className="radio-option">
+                  <input
+                    type="radio"
+                    name="import-mode"
+                    checked={importMode === 'replace'}
+                    onChange={() => setImportMode('replace')}
+                  />
+                  覆盖现有进度
+                </label>
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={handleApplyImport}
+                >
+                  执行导入
+                </button>
+              </div>
+
+              {feedback.kind !== 'idle' ? (
+                <div
+                  className={
+                    feedback.kind === 'ok'
+                      ? 'feedback-banner feedback-ok'
+                      : 'feedback-banner feedback-err'
+                  }
+                  role="status"
+                >
+                  {feedback.message}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

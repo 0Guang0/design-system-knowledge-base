@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>设计系统交互工作台</title>
+    <script>
+      (function () {
+        var key = 'dsk_studio_theme_v1';
+        var theme = 'editorial';
+        try {
+          var saved = window.localStorage.getItem(key);
+          if (saved === 'editorial' || saved === 'precision-dark') {
+            theme = saved;
+          }
+        } catch (_err) {
+          theme = 'editorial';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

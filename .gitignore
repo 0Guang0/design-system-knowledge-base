@@ -9,3 +9,8 @@ __pycache__/
 # OS artifacts
 .DS_Store
 Thumbs.db
+
+# Interactive workbench build/cache artifacts (keep studio/release/ tracked for offline team use)
+studio/node_modules/
+studio/dist/
+studio/src/generated/
