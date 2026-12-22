@@ -2,13 +2,22 @@ import { getCatalog, type DomainId, type TermRecord, type WarzoneId } from './ca
 
 export type SearchField = 'nickname' | 'symptom' | 'name' | 'oneLiner' | 'prompt' | 'notes';
 
-export interface SearchFilter {
-  query: string;
-  domain?: DomainId | 'all';
-  warzone?: WarzoneId | 'all';
-  onlyWithDemo?: boolean;
-  allowedIds?: ReadonlySet<string>;
-}
+export type SearchFilter =
+  | {
+      query: string;
+      domain?: DomainId | 'all';
+      warzone?: WarzoneId | 'all';
+      onlyWithDemo?: false;
+      allowedIds?: ReadonlySet<string>;
+    }
+  | {
+      query: string;
+      domain?: DomainId | 'all';
+      warzone?: WarzoneId | 'all';
+      onlyWithDemo: true;
+      demoTermIds: ReadonlySet<string>;
+      allowedIds?: ReadonlySet<string>;
+    };
 
 export interface SearchHit {
   term: TermRecord;
@@ -162,7 +171,6 @@ function buildTokenPlan(normalizedQuery: string): {
 function passesFilters(
   entry: SearchIndexEntry,
   filter: SearchFilter,
-  demoTermIds?: ReadonlySet<string>,
 ): boolean {
   if (filter.domain && filter.domain !== 'all' && entry.term.domain !== filter.domain) {
     return false;
@@ -170,7 +178,7 @@ function passesFilters(
   if (filter.warzone && filter.warzone !== 'all' && !entry.warzoneIds.has(filter.warzone)) {
     return false;
   }
-  if (filter.onlyWithDemo && !(demoTermIds?.has(entry.term.id) ?? false)) {
+  if (filter.onlyWithDemo && !filter.demoTermIds.has(entry.term.id)) {
     return false;
   }
   if (filter.allowedIds !== undefined && !filter.allowedIds.has(entry.term.id)) {
@@ -257,19 +265,13 @@ function scoreEntry(
   };
 }
 
-export function searchTerms(
-  filter: SearchFilter,
-  options?: {
-    demoTermIds?: ReadonlySet<string>;
-  },
-): SearchHit[] {
+export function searchTerms(filter: SearchFilter): SearchHit[] {
   const normalizedQuery = filter.query.trim().toLowerCase();
-  const demoTermIds = options?.demoTermIds;
 
   if (normalizedQuery === '') {
     const allHits: SearchHit[] = [];
     for (const entry of searchIndex) {
-      if (passesFilters(entry, filter, demoTermIds)) {
+      if (passesFilters(entry, filter)) {
         allHits.push({ term: entry.term, score: 0, matchedIn: [] });
       }
     }
@@ -280,7 +282,7 @@ export function searchTerms(
   const hits: SearchHit[] = [];
 
   for (const entry of searchIndex) {
-    if (!passesFilters(entry, filter, demoTermIds)) {
+    if (!passesFilters(entry, filter)) {
       continue;
     }
     const hit = scoreEntry(entry, normalizedQuery, tokens, synonyms);

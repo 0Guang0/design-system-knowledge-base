@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   getDemoCoveredTermIds,
   listRegisteredDemos,
@@ -44,17 +44,21 @@ export function App() {
     return map;
   }, [catalog]);
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [masteryRecords, setMasteryRecords] = useState<
     Record<string, MasteryLevel>
-  >(() => loadMastery(undefined, validTermIds));
+  >(() => loadMastery(validTermIds));
 
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<DomainId | 'all'>('all');
   const [warzone, setWarzone] = useState<WarzoneId | 'all'>('all');
   const [masteryFilter, setMasteryFilter] = useState<MasteryFilter>('all');
   const [onlyWithDemo, setOnlyWithDemo] = useState(false);
-  const [activeTermId, setActiveTermId] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState<{
+    activeTermId: string | null;
+    history: string[];
+  }>({ activeTermId: null, history: [] });
 
   const summary = useMemo(
     () => summarizeMastery(masteryRecords, catalog.terms.length, validTermIds),
@@ -78,21 +82,29 @@ export function App() {
   const hits = useMemo(
     () =>
       searchTerms(
-        {
-          query,
-          domain,
-          warzone,
-          onlyWithDemo,
-          allowedIds,
-        },
-        { demoTermIds }
+        onlyWithDemo
+          ? {
+              query,
+              domain,
+              warzone,
+              onlyWithDemo: true,
+              demoTermIds,
+              allowedIds,
+            }
+          : {
+              query,
+              domain,
+              warzone,
+              onlyWithDemo: false,
+              allowedIds,
+            }
       ),
     [query, domain, warzone, onlyWithDemo, allowedIds, demoTermIds]
   );
 
   const activeTerm = useMemo(
-    () => (activeTermId ? getTermById(activeTermId) : undefined),
-    [activeTermId]
+    () => (drawer.activeTermId ? getTermById(drawer.activeTermId) : undefined),
+    [drawer.activeTermId]
   );
 
   const handleToggleTheme = useCallback(() => {
@@ -140,14 +152,39 @@ export function App() {
     setOnlyWithDemo(false);
   }, []);
 
+  const handleOpenTerm = useCallback((termId: string) => {
+    setDrawer({ activeTermId: termId, history: [] });
+  }, []);
+
   const handleNavigateTerm = useCallback((termId: string) => {
-    if (getTermById(termId)) {
-      setActiveTermId(termId);
-    }
+    setDrawer((prev) => {
+      if (prev.activeTermId === termId) {
+        return prev;
+      }
+      return {
+        activeTermId: termId,
+        history: prev.activeTermId
+          ? [...prev.history, prev.activeTermId]
+          : prev.history,
+      };
+    });
+  }, []);
+
+  const handleDrawerBack = useCallback(() => {
+    setDrawer((prev) => {
+      if (prev.history.length === 0) {
+        return prev;
+      }
+      const previousTermId = prev.history[prev.history.length - 1] ?? null;
+      return {
+        activeTermId: previousTermId,
+        history: prev.history.slice(0, -1),
+      };
+    });
   }, []);
 
   const handleCloseDrawer = useCallback(() => {
-    setActiveTermId(null);
+    setDrawer({ activeTermId: null, history: [] });
   }, []);
 
   const hasActiveFilter =
@@ -171,6 +208,7 @@ export function App() {
 
       <main>
         <SearchHero
+          inputRef={searchInputRef}
           query={query}
           onQueryChange={setQuery}
           domain={domain}
@@ -192,7 +230,7 @@ export function App() {
           demoTermIds={demoTermIds}
           masteryRecords={masteryRecords}
           strippedText={strippedTermText}
-          onSelectTerm={handleNavigateTerm}
+          onSelectTerm={handleOpenTerm}
           onResetFilters={handleResetFilters}
           hasActiveFilter={hasActiveFilter}
         />
@@ -200,10 +238,12 @@ export function App() {
 
       {activeTerm ? (
         <TermDrawer
-          key={activeTerm.id}
           term={activeTerm}
           masteryLevel={masteryRecords[activeTerm.id] ?? 'unseen'}
           knownTermIds={validTermIds}
+          canGoBack={drawer.history.length > 0}
+          onBack={handleDrawerBack}
+          fallbackFocusRef={searchInputRef}
           onClose={handleCloseDrawer}
           onSetMastery={handleSetMastery}
           onNavigateTerm={handleNavigateTerm}

@@ -249,13 +249,35 @@ select {
 
 .search-input {
   width: 100%;
-  min-height: 48px;
-  padding: 0 16px;
+  min-height: 52px;
+  padding: 0 72px 0 16px;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--ink-primary);
   font-size: 15px;
+}
+
+.search-clear-btn {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.search-clear-btn:hover {
+  background: var(--border-hairline);
+  color: var(--ink-primary);
 }
 
 .search-input::placeholder {
@@ -387,6 +409,7 @@ select {
 }
 
 .term-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -400,6 +423,34 @@ select {
   box-shadow: var(--shadow-card);
   cursor: pointer;
   transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.term-card:has(.term-card-trigger:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.term-card-trigger {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.term-card-trigger:focus-visible {
+  outline: none;
+}
+
+.term-card-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
 }
 
 .term-card:hover {
@@ -628,6 +679,17 @@ select {
   font-size: 14px;
   font-weight: 700;
   color: var(--accent);
+}
+
+.drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.drawer-back {
+  padding: 0 12px;
 }
 
 .drawer-close {

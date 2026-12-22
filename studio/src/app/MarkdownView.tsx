@@ -9,15 +9,15 @@ import {
 
 export interface MarkdownViewProps {
   markdown: string;
-  onNavigateTerm?: (termId: string) => void;
-  knownTermIds?: ReadonlySet<string>;
+  onNavigateTerm: (termId: string) => void;
+  knownTermIds: ReadonlySet<string>;
 }
 
 function renderTokens(
   tokens: InlineToken[],
   keyPrefix: string,
-  onNavigateTerm?: (termId: string) => void,
-  knownTermIds?: ReadonlySet<string>
+  onNavigateTerm: (termId: string) => void,
+  knownTermIds: ReadonlySet<string>
 ): ReactNode[] {
   return tokens.map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
@@ -42,11 +42,7 @@ function renderTokens(
         );
       case 'link': {
         const termAnchor = extractTermAnchor(token.href);
-        const canNavigate =
-          termAnchor !== undefined &&
-          onNavigateTerm !== undefined &&
-          (knownTermIds === undefined || knownTermIds.has(termAnchor));
-        if (canNavigate && termAnchor) {
+        if (termAnchor && knownTermIds.has(termAnchor)) {
           return (
             <button
               key={key}
@@ -88,8 +84,8 @@ function renderTokens(
 function renderInline(
   raw: string,
   keyPrefix: string,
-  onNavigateTerm?: (termId: string) => void,
-  knownTermIds?: ReadonlySet<string>
+  onNavigateTerm: (termId: string) => void,
+  knownTermIds: ReadonlySet<string>
 ): ReactNode[] {
   return renderTokens(
     parseInlineTokens(raw),

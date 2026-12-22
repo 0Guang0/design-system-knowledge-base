@@ -86,14 +86,40 @@ export interface KBIR {
   }>;
 }
 
+const VALID_DOMAINS: ReadonlySet<string> = new Set<DomainId>([
+  'visual',
+  '3d',
+  'motion',
+  'perf',
+  'web',
+  'world',
+  'film',
+  'deck',
+  'game',
+  'qa',
+]);
+
+const VALID_WARZONES: ReadonlySet<string> = new Set<WarzoneId>([
+  'web',
+  'world',
+  'film',
+  'deck',
+  'game',
+]);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 function parsePromptUsage(entry: unknown, idx: number): PromptUsage {
   if (
     !isRecord(entry) ||
     typeof entry.warzoneId !== 'string' ||
+    !VALID_WARZONES.has(entry.warzoneId) ||
     typeof entry.warzoneLabel !== 'string' ||
     (entry.kind !== 'base' && entry.kind !== 'option') ||
     typeof entry.note !== 'string' ||
@@ -112,6 +138,46 @@ function parsePromptUsage(entry: unknown, idx: number): PromptUsage {
   };
 }
 
+function validateReferences(references: Record<string, unknown>): void {
+  for (const [key, ref] of Object.entries(references)) {
+    if (
+      !isRecord(ref) ||
+      typeof ref.anchor !== 'string' ||
+      typeof ref.file !== 'string' ||
+      typeof ref.heading !== 'string' ||
+      typeof ref.markdown !== 'string'
+    ) {
+      throw new Error(`Invalid kb-ir.json: invalid reference at references["${key}"]`);
+    }
+  }
+}
+
+function validateTermShape(entry: unknown, idx: number): Record<string, unknown> {
+  if (
+    !isRecord(entry) ||
+    typeof entry.id !== 'string' ||
+    typeof entry.domain !== 'string' ||
+    !VALID_DOMAINS.has(entry.domain) ||
+    typeof entry.zhName !== 'string' ||
+    typeof entry.enName !== 'string' ||
+    typeof entry.nickname !== 'string' ||
+    typeof entry.oneLiner !== 'string' ||
+    typeof entry.symptom !== 'string' ||
+    typeof entry.metaphor !== 'string' ||
+    !isStringArray(entry.prerequisites) ||
+    !Array.isArray(entry.guideWarzones) ||
+    !entry.guideWarzones.every((wz) => typeof wz === 'string' && VALID_WARZONES.has(wz)) ||
+    !isRecord(entry.learnSource) ||
+    typeof entry.learnSource.file !== 'string' ||
+    typeof entry.learnSource.anchor !== 'string' ||
+    typeof entry.learnSource.heading !== 'string' ||
+    !Array.isArray(entry.promptUsageIds)
+  ) {
+    throw new Error(`Invalid kb-ir.json: invalid term entry at terms[${idx}]`);
+  }
+  return entry;
+}
+
 function parseKBIR(input: unknown): KBIR {
   if (!isRecord(input) || input.schemaVersion !== 1) {
     throw new Error('Invalid kb-ir.json: expected root object with schemaVersion === 1');
@@ -127,12 +193,12 @@ function parseKBIR(input: unknown): KBIR {
     throw new Error('Invalid kb-ir.json: missing required top-level collections');
   }
 
+  validateReferences(input.references);
   const promptPool: readonly PromptUsage[] = input.prompts.map(parsePromptUsage);
-  const terms: TermRecord[] = input.terms.map((entry, idx) => {
-    if (!isRecord(entry) || typeof entry.id !== 'string' || !Array.isArray(entry.promptUsageIds)) {
-      throw new Error(`Invalid kb-ir.json: invalid term entry at terms[${idx}]`);
-    }
-    const resolved: PromptUsage[] = entry.promptUsageIds.map((pid) => {
+  const terms: TermRecord[] = input.terms.map((rawEntry, idx) => {
+    const entry = validateTermShape(rawEntry, idx);
+    const promptUsageIds = entry.promptUsageIds as unknown[];
+    const resolved: PromptUsage[] = promptUsageIds.map((pid) => {
       if (typeof pid !== 'number' || !Number.isInteger(pid) || pid < 0 || pid >= promptPool.length) {
         throw new Error(`Invalid kb-ir.json: invalid promptUsageId ${String(pid)} at terms[${idx}]`);
       }

@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import type { SearchHit } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
-import { stripMarkdown } from './markdown';
 import { MASTERY_SHORT_LABELS } from './masteryLabels';
 
 export interface StrippedTermText {
@@ -13,7 +12,7 @@ export interface TermCardGridProps {
   hits: SearchHit[];
   demoTermIds: ReadonlySet<string>;
   masteryRecords: Record<string, MasteryLevel>;
-  strippedText?: ReadonlyMap<string, StrippedTermText>;
+  strippedText: ReadonlyMap<string, StrippedTermText>;
   onSelectTerm: (termId: string) => void;
   onResetFilters: () => void;
   hasActiveFilter: boolean;
@@ -65,14 +64,9 @@ export const TermCardGrid = memo(function TermCardGrid({
             {hits.map(({ term }) => {
               const hasDemo = demoTermIds.has(term.id);
               const level: MasteryLevel = masteryRecords[term.id] ?? 'unseen';
-              const display = strippedText?.get(term.id);
+              const display = strippedText.get(term.id);
               return (
-                <button
-                  key={term.id}
-                  type="button"
-                  className="term-card"
-                  onClick={() => onSelectTerm(term.id)}
-                >
+                <article key={term.id} className="term-card">
                   <div className="card-top">
                     <div className="card-badges">
                       <span className="tag">{term.domainLabel}</span>
@@ -87,18 +81,24 @@ export const TermCardGrid = memo(function TermCardGrid({
 
                   <p className="card-nickname">{term.nickname}</p>
                   <h3 className="card-title">
-                    {display?.zhName ?? stripMarkdown(term.zhName)}
+                    <button
+                      type="button"
+                      className="term-card-trigger"
+                      onClick={() => onSelectTerm(term.id)}
+                    >
+                      {display?.zhName ?? term.zhName}
+                    </button>
                   </h3>
                   <p className="card-en">{term.enName}</p>
                   <p className="card-symptom">
-                    {display?.symptom ?? stripMarkdown(term.symptom)}
+                    {display?.symptom ?? term.symptom}
                   </p>
 
                   <div className="card-footer">
                     <span>{term.promptUsages.length} 条发令行</span>
                     <span aria-hidden="true">展开四层 →</span>
                   </div>
-                </button>
+                </article>
               );
             })}
           </div>
