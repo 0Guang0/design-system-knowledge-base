@@ -4,7 +4,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
   type KeyboardEvent,
+  type SetStateAction,
 } from 'react';
 import {
   getTermById,
@@ -13,6 +15,7 @@ import {
 } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
 import { copyText } from './copy';
+import { stripMarkdown } from './markdown';
 import {
   MASTERY_LABELS,
   MASTERY_ORDER,
@@ -25,10 +28,19 @@ export type PromptSegment =
   | { kind: 'topic'; text: string; filled: boolean }
   | { kind: 'term'; text: string; termId: string };
 
+export interface PickerDraft {
+  activeWarzoneId: string;
+  topicsByWarzone: Record<string, string>;
+  selectionsByWarzone: Record<string, Record<string, string>>;
+  includeNotes: boolean;
+}
+
 export interface PromptPickerViewProps {
   warzones: readonly WarzoneSpec[];
   masteryRecords: Readonly<Record<string, MasteryLevel>>;
   onSelectTerm: (termId: string) => void;
+  draft?: PickerDraft;
+  onDraftChange?: Dispatch<SetStateAction<PickerDraft>>;
 }
 
 type CopyStatus = 'idle' | 'copied' | 'failed';
@@ -191,25 +203,33 @@ export function PromptPickerView({
   warzones,
   masteryRecords,
   onSelectTerm,
+  draft,
+  onDraftChange,
 }: PromptPickerViewProps) {
   const uid = useId();
-  const [activeWarzoneId, setActiveWarzoneId] = useState<string>(
-    warzones[0]?.id ?? ''
-  );
-  const [topicsByWarzone, setTopicsByWarzone] = useState<
-    Record<string, string>
-  >({});
-  const [selectionsByWarzone, setSelectionsByWarzone] = useState<
-    Record<string, Record<string, string>>
-  >({});
-  const [includeNotes, setIncludeNotes] = useState(false);
+  const [internalDraft, setInternalDraft] = useState<PickerDraft>(() => ({
+    activeWarzoneId: warzones[0]?.id ?? '',
+    topicsByWarzone: {},
+    selectionsByWarzone: {},
+    includeNotes: false,
+  }));
+  const currentDraft = draft ?? internalDraft;
+  const updateDraft = onDraftChange ?? setInternalDraft;
+  const {
+    activeWarzoneId,
+    topicsByWarzone,
+    selectionsByWarzone,
+    includeNotes,
+  } = currentDraft;
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
 
   const copyTimerRef = useRef<number | null>(null);
+  const copySeqRef = useRef(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     return () => {
+      copySeqRef.current += 1;
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
@@ -300,7 +320,7 @@ export function PromptPickerView({
       if (!term) continue;
       items.push({
         id: term.id,
-        zhName: term.zhName,
+        zhName: stripMarkdown(term.zhName),
         nickname: term.nickname,
         level: masteryRecords[term.id] ?? 'unseen',
       });
@@ -309,7 +329,7 @@ export function PromptPickerView({
     items.sort((a, b) => {
       const diff = masteryRank(a.level) - masteryRank(b.level);
       if (diff !== 0) return diff;
-      return a.zhName.localeCompare(b.zhName, 'zh-CN');
+      return a.zhName.localeCompare(b.zhName, 'zh-Hans-CN');
     });
 
     return items;
@@ -318,7 +338,9 @@ export function PromptPickerView({
   if (!activeWarzone) {
     return (
       <section className="picker-view" aria-label="发令卡拼装器">
-        <p className="picker-empty">暂无可用战区发令卡数据。</p>
+        <div className="container">
+          <p className="picker-empty">暂无可用战区发令卡数据。</p>
+        </div>
       </section>
     );
   }
@@ -326,13 +348,6 @@ export function PromptPickerView({
   const unseenCount = referencedTerms.filter(
     (item) => item.level === 'unseen'
   ).length;
-
-  const plainPrompt = assemblePlainPrompt(
-    activeWarzone,
-    topic,
-    selectedOptionIds,
-    includeNotes
-  );
 
   function clearCopyTimer() {
     if (copyTimerRef.current !== null) {
@@ -342,7 +357,8 @@ export function PromptPickerView({
   }
 
   function switchWarzone(id: string) {
-    setActiveWarzoneId(id);
+    updateDraft((prev) => ({ ...prev, activeWarzoneId: id }));
+    copySeqRef.current += 1;
     clearCopyTimer();
     setCopyStatus('idle');
   }
@@ -372,40 +388,58 @@ export function PromptPickerView({
   const currentWarzoneId = activeWarzone.id;
 
   function handleTopicChange(value: string) {
-    setTopicsByWarzone((prev) => ({ ...prev, [currentWarzoneId]: value }));
+    updateDraft((prev) => ({
+      ...prev,
+      topicsByWarzone: { ...prev.topicsByWarzone, [currentWarzoneId]: value },
+    }));
   }
 
   function handleSelectOption(groupId: string, optionId: string) {
-    setSelectionsByWarzone((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
-      [currentWarzoneId]: {
-        ...(prev[currentWarzoneId] ?? {}),
-        [groupId]: optionId,
+      selectionsByWarzone: {
+        ...prev.selectionsByWarzone,
+        [currentWarzoneId]: {
+          ...(prev.selectionsByWarzone[currentWarzoneId] ?? {}),
+          [groupId]: optionId,
+        },
       },
     }));
   }
 
   function handleResetWarzone() {
-    setTopicsByWarzone((prev) => {
-      const next = { ...prev };
-      delete next[currentWarzoneId];
-      return next;
+    updateDraft((prev) => {
+      const nextTopics = { ...prev.topicsByWarzone };
+      delete nextTopics[currentWarzoneId];
+      const nextSelections = { ...prev.selectionsByWarzone };
+      delete nextSelections[currentWarzoneId];
+      return {
+        ...prev,
+        topicsByWarzone: nextTopics,
+        selectionsByWarzone: nextSelections,
+      };
     });
-    setSelectionsByWarzone((prev) => {
-      const next = { ...prev };
-      delete next[currentWarzoneId];
-      return next;
-    });
+    copySeqRef.current += 1;
     clearCopyTimer();
     setCopyStatus('idle');
   }
 
   async function handleCopy() {
+    if (!activeWarzone) return;
+    const seq = ++copySeqRef.current;
     clearCopyTimer();
+    const plainPrompt = assemblePlainPrompt(
+      activeWarzone,
+      topic,
+      selectedOptionIds,
+      includeNotes
+    );
     const ok = await copyText(plainPrompt);
+    if (copySeqRef.current !== seq) return;
     setCopyStatus(ok ? 'copied' : 'failed');
     copyTimerRef.current = window.setTimeout(
       () => {
+        if (copySeqRef.current !== seq) return;
         copyTimerRef.current = null;
         setCopyStatus('idle');
       },
@@ -421,6 +455,7 @@ export function PromptPickerView({
 
   return (
     <section className="picker-view" aria-label="发令卡拼装器">
+      <div className="container">
       <div className="picker-intro">
         <div className="picker-intro-copy">
           <h2 className="picker-heading">战区发令卡拼装台</h2>
@@ -446,7 +481,7 @@ export function PromptPickerView({
                 role="tab"
                 id={`${uid}-tab-${wz.id}`}
                 aria-selected={isActive}
-                aria-controls={`${uid}-panel-${wz.id}`}
+                aria-controls={isActive ? activePanelId : undefined}
                 tabIndex={isActive ? 0 : -1}
                 className={
                   isActive ? 'picker-tab picker-tab-active' : 'picker-tab'
@@ -456,7 +491,7 @@ export function PromptPickerView({
               >
                 <span className="picker-tab-label">{wz.label}</span>
                 <span className="picker-tab-meta">
-                  {wz.baseCount}+{wz.groups.length}
+                  {wz.base.length}+{wz.groups.length}
                 </span>
               </button>
             );
@@ -566,19 +601,20 @@ export function PromptPickerView({
                                 if (!term) return null;
                                 const level =
                                   masteryRecords[term.id] ?? 'unseen';
+                                const termLabel = stripMarkdown(term.zhName);
                                 return (
                                   <button
                                     key={term.id}
                                     type="button"
                                     className="picker-option-term-pill"
                                     onClick={() => onSelectTerm(term.id)}
-                                    aria-label={`查看「${term.zhName}」详解（${MASTERY_LABELS[level]}）`}
+                                    aria-label={`查看「${termLabel}」详解（${MASTERY_LABELS[level]}）`}
                                   >
                                     <span
-                                      className={`picker-mastery-dot picker-mastery-dot-${level}`}
+                                      className={`mastery-dot is-${level}`}
                                       aria-hidden="true"
                                     />
-                                    <span>{term.zhName}</span>
+                                    <span>{termLabel}</span>
                                   </button>
                                 );
                               })}
@@ -616,7 +652,12 @@ export function PromptPickerView({
                   type="checkbox"
                   className="picker-checkbox"
                   checked={includeNotes}
-                  onChange={(e) => setIncludeNotes(e.target.checked)}
+                  onChange={(e) =>
+                    updateDraft((prev) => ({
+                      ...prev,
+                      includeNotes: e.target.checked,
+                    }))
+                  }
                 />
                 <span>保留 [中文说明] 标签</span>
               </label>
@@ -639,21 +680,23 @@ export function PromptPickerView({
               </div>
             </div>
 
-            {copyStatus !== 'idle' && (
-              <p
-                role="status"
-                aria-live="polite"
-                className={
-                  copyStatus === 'copied'
-                    ? 'picker-copy-status picker-copy-status-ok'
-                    : 'picker-copy-status picker-copy-status-err'
-                }
-              >
-                {copyStatus === 'copied'
-                  ? '已复制完整发令卡到剪贴板，可直接粘贴给 AI。'
-                  : '剪贴板写入失败，请检查浏览器权限或手动选中下方文本复制。'}
-              </p>
-            )}
+            <p
+              role="status"
+              aria-live="polite"
+              className={
+                copyStatus === 'copied'
+                  ? 'picker-copy-status picker-copy-status-ok'
+                  : copyStatus === 'failed'
+                    ? 'picker-copy-status picker-copy-status-err'
+                    : 'sr-only'
+              }
+            >
+              {copyStatus === 'copied'
+                ? '已复制完整发令卡到剪贴板，可直接粘贴给 AI。'
+                : copyStatus === 'failed'
+                  ? '剪贴板写入失败，请检查浏览器权限或手动选中下方文本复制。'
+                  : ''}
+            </p>
 
             <ol className="picker-prompt-list">
               {assembledRows.map((row) => {
@@ -707,7 +750,9 @@ export function PromptPickerView({
                         }
                         const term = getTermById(seg.termId);
                         const level = masteryRecords[seg.termId] ?? 'unseen';
-                        const termLabel = term?.zhName ?? seg.text;
+                        const termLabel = term
+                          ? stripMarkdown(term.zhName)
+                          : seg.text;
                         return (
                           <button
                             key={`${seg.termId}-${idx}`}
@@ -717,7 +762,7 @@ export function PromptPickerView({
                             aria-label={`${termLabel}（${MASTERY_LABELS[level]}），点击查看详解`}
                           >
                             <span
-                              className={`picker-mastery-dot picker-mastery-dot-${level}`}
+                              className={`mastery-dot is-${level}`}
                               aria-hidden="true"
                             />
                             <span>{seg.text}</span>
@@ -756,7 +801,7 @@ export function PromptPickerView({
                       aria-label={`查看「${item.zhName}」四层详解（${MASTERY_LABELS[item.level]}）`}
                     >
                       <span
-                        className={`picker-mastery-dot picker-mastery-dot-${item.level}`}
+                        className={`mastery-dot is-${item.level}`}
                         aria-hidden="true"
                       />
                       <span className="picker-ref-name">{item.zhName}</span>
@@ -770,6 +815,7 @@ export function PromptPickerView({
             </section>
           </div>
         </aside>
+      </div>
       </div>
     </section>
   );

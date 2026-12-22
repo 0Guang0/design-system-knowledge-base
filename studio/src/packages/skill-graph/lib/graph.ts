@@ -17,7 +17,7 @@ export interface SkillGraph {
   nodes: readonly SkillNode[];
   nodeMap: ReadonlyMap<string, SkillNode>;
   edges: readonly SkillEdge[];
-  tiers: readonly (readonly string[])[]; // tier index -> sorted termIds in that tier
+  tiers: readonly (readonly string[])[]; // tier index -> termIds sorted by outDegree desc, termId asc
   maxTier: number;
   connectedCount: number;
   standaloneCount: number;
@@ -119,10 +119,14 @@ function findDeterministicCycleEdge(
   return undefined;
 }
 
-function buildAdjacency(edges: readonly SkillEdge[]): {
+interface Adjacency {
   incoming: Map<string, Set<string>>;
   outgoing: Map<string, Set<string>>;
-} {
+}
+
+const adjacencyCache = new WeakMap<SkillGraph, Adjacency>();
+
+function buildAdjacency(edges: readonly SkillEdge[]): Adjacency {
   const incoming = new Map<string, Set<string>>();
   const outgoing = new Map<string, Set<string>>();
 
@@ -132,6 +136,15 @@ function buildAdjacency(edges: readonly SkillEdge[]): {
   }
 
   return { incoming, outgoing };
+}
+
+function getAdjacency(graph: SkillGraph): Adjacency {
+  let cached = adjacencyCache.get(graph);
+  if (!cached) {
+    cached = buildAdjacency(graph.edges);
+    adjacencyCache.set(graph, cached);
+  }
+  return cached;
 }
 
 function collectTransitive(
@@ -323,7 +336,7 @@ export function buildSkillGraph(terms: readonly TermRecord[]): SkillGraph {
     tiers[node.tier]?.push(node.termId);
   }
 
-  return {
+  const graph: SkillGraph = {
     nodes,
     nodeMap,
     edges,
@@ -333,6 +346,8 @@ export function buildSkillGraph(terms: readonly TermRecord[]): SkillGraph {
     standaloneCount,
     brokenCycleEdges,
   };
+  adjacencyCache.set(graph, { incoming, outgoing });
+  return graph;
 }
 
 export function getLearningChain(
@@ -349,7 +364,7 @@ export function getLearningChain(
     };
   }
 
-  const { incoming, outgoing } = buildAdjacency(graph.edges);
+  const { incoming, outgoing } = getAdjacency(graph);
   const directPrereqs = new Set<string>(incoming.get(focusTermId) ?? []);
   const directDependents = new Set<string>(outgoing.get(focusTermId) ?? []);
   const ancestors = collectTransitive(directPrereqs, incoming, focusTermId);
@@ -374,7 +389,7 @@ export function getRecommendedNext(
     return [];
   }
 
-  const { incoming } = buildAdjacency(graph.edges);
+  const { incoming } = getAdjacency(graph);
   const candidates: Array<{ rec: RecommendedTerm; understood: boolean; isStandalone: boolean }> = [];
 
   for (const node of graph.nodes) {

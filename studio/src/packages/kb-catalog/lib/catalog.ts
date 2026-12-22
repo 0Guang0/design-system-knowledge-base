@@ -149,31 +149,77 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-function parsePromptUsage(entry: unknown, idx: number): PromptUsage {
+function isInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function promptUsageKey(usage: PromptUsage): string {
+  return `${usage.warzoneId}\0${usage.kind}\0${usage.groupTitle ?? ''}\0${usage.optionTitle ?? usage.note}\0${usage.body}`;
+}
+
+function comparePromptUsages(a: PromptUsage, b: PromptUsage): number {
+  return (
+    compareStrings(a.warzoneId, b.warzoneId) ||
+    compareStrings(a.kind, b.kind) ||
+    compareStrings(a.groupTitle ?? '', b.groupTitle ?? '') ||
+    compareStrings(a.optionTitle ?? a.note, b.optionTitle ?? b.note) ||
+    compareStrings(a.body, b.body)
+  );
+}
+
+function parseStats(raw: unknown): KBIR['stats'] {
   if (
-    !isRecord(entry) ||
-    typeof entry.warzoneId !== 'string' ||
-    !VALID_WARZONES.has(entry.warzoneId) ||
-    typeof entry.warzoneLabel !== 'string' ||
-    (entry.kind !== 'base' && entry.kind !== 'option') ||
-    typeof entry.note !== 'string' ||
-    typeof entry.body !== 'string'
+    !isRecord(raw) ||
+    !isInteger(raw.totalTerms) ||
+    !isInteger(raw.uniqueLearnAnchors) ||
+    !isInteger(raw.withSymptom) ||
+    !isInteger(raw.withHowToUse) ||
+    !isInteger(raw.withDeepDive) ||
+    !isInteger(raw.withReference) ||
+    !isInteger(raw.withPromptUsage)
   ) {
-    throw new Error(`Invalid kb-ir.json: invalid prompt at prompts[${idx}]`);
+    throw new Error('Invalid kb-ir.json: invalid stats object');
   }
   return {
-    warzoneId: entry.warzoneId as WarzoneId,
-    warzoneLabel: entry.warzoneLabel,
-    kind: entry.kind,
-    ...(typeof entry.groupTitle === 'string' ? { groupTitle: entry.groupTitle } : {}),
-    ...(typeof entry.optionTitle === 'string' ? { optionTitle: entry.optionTitle } : {}),
-    note: entry.note,
-    body: entry.body,
+    totalTerms: raw.totalTerms,
+    uniqueLearnAnchors: raw.uniqueLearnAnchors,
+    withSymptom: raw.withSymptom,
+    withHowToUse: raw.withHowToUse,
+    withDeepDive: raw.withDeepDive,
+    withReference: raw.withReference,
+    withPromptUsage: raw.withPromptUsage,
   };
 }
 
-function validateReferences(references: Record<string, unknown>): void {
-  for (const [key, ref] of Object.entries(references)) {
+function parseDomains(raw: unknown): KBIR['domains'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('Invalid kb-ir.json: expected domains array');
+  }
+  return raw.map((entry, idx) => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== 'string' ||
+      !VALID_DOMAINS.has(entry.id) ||
+      typeof entry.label !== 'string' ||
+      !isInteger(entry.count)
+    ) {
+      throw new Error(`Invalid kb-ir.json: invalid domain entry at domains[${idx}]`);
+    }
+    return {
+      id: entry.id as DomainId,
+      label: entry.label,
+      count: entry.count,
+    };
+  });
+}
+
+function parseReferences(raw: Record<string, unknown>): Record<string, ReferenceExcerpt> {
+  const out: Record<string, ReferenceExcerpt> = {};
+  for (const [key, ref] of Object.entries(raw)) {
     if (
       !isRecord(ref) ||
       typeof ref.anchor !== 'string' ||
@@ -183,15 +229,23 @@ function validateReferences(references: Record<string, unknown>): void {
     ) {
       throw new Error(`Invalid kb-ir.json: invalid reference at references["${key}"]`);
     }
+    out[key] = {
+      anchor: ref.anchor,
+      file: ref.file,
+      heading: ref.heading,
+      markdown: ref.markdown,
+    };
   }
+  return out;
 }
 
-function validateTermShape(entry: unknown, idx: number): Record<string, unknown> {
+function parseTermRecord(entry: unknown, idx: number): TermRecord {
   if (
     !isRecord(entry) ||
     typeof entry.id !== 'string' ||
     typeof entry.domain !== 'string' ||
     !VALID_DOMAINS.has(entry.domain) ||
+    typeof entry.domainLabel !== 'string' ||
     typeof entry.zhName !== 'string' ||
     typeof entry.enName !== 'string' ||
     typeof entry.nickname !== 'string' ||
@@ -204,18 +258,77 @@ function validateTermShape(entry: unknown, idx: number): Record<string, unknown>
     !isRecord(entry.learnSource) ||
     typeof entry.learnSource.file !== 'string' ||
     typeof entry.learnSource.anchor !== 'string' ||
-    typeof entry.learnSource.heading !== 'string' ||
-    !Array.isArray(entry.promptUsageIds)
+    typeof entry.learnSource.heading !== 'string'
   ) {
     throw new Error(`Invalid kb-ir.json: invalid term entry at terms[${idx}]`);
   }
-  return entry;
+
+  let deepDive: TermRecord['deepDive'];
+  if (entry.deepDive !== undefined) {
+    if (
+      !isRecord(entry.deepDive) ||
+      typeof entry.deepDive.summary !== 'string' ||
+      typeof entry.deepDive.markdown !== 'string'
+    ) {
+      throw new Error(`Invalid kb-ir.json: invalid deepDive at terms[${idx}]`);
+    }
+    deepDive = {
+      summary: entry.deepDive.summary,
+      markdown: entry.deepDive.markdown,
+    };
+  }
+
+  return {
+    id: entry.id,
+    domain: entry.domain as DomainId,
+    domainLabel: entry.domainLabel,
+    nickname: entry.nickname,
+    zhName: entry.zhName,
+    enName: entry.enName,
+    oneLiner: entry.oneLiner,
+    learnSource: {
+      file: entry.learnSource.file,
+      anchor: entry.learnSource.anchor,
+      heading: entry.learnSource.heading,
+    },
+    symptom: entry.symptom,
+    metaphor: entry.metaphor,
+    ...(typeof entry.howToUse === 'string' ? { howToUse: entry.howToUse } : {}),
+    ...(typeof entry.benchmarkNote === 'string' ? { benchmarkNote: entry.benchmarkNote } : {}),
+    ...(deepDive ? { deepDive } : {}),
+    prerequisites: [...entry.prerequisites],
+    guideWarzones: entry.guideWarzones as WarzoneId[],
+    promptUsages: [],
+    ...(typeof entry.referenceAnchor === 'string' ? { referenceAnchor: entry.referenceAnchor } : {}),
+  };
+}
+
+function parseTermIdList(
+  rawTermIds: unknown,
+  validTermIds: ReadonlySet<string>,
+  context: string,
+): { termIds: string[]; termIdSet: Set<string> } {
+  if (!isStringArray(rawTermIds)) {
+    throw new Error(`Invalid kb-ir.json: expected string[] termIds at ${context}`);
+  }
+  const termIdSet = new Set<string>();
+  for (const tid of rawTermIds) {
+    if (!validTermIds.has(tid)) {
+      throw new Error(`Invalid kb-ir.json: unknown termId "${tid}" at ${context}.termIds`);
+    }
+    if (termIdSet.has(tid)) {
+      throw new Error(`Invalid kb-ir.json: duplicate termId "${tid}" at ${context}.termIds`);
+    }
+    termIdSet.add(tid);
+  }
+  return { termIds: [...rawTermIds], termIdSet };
 }
 
 function parseTermSpans(
   rawSpans: unknown,
   bodyLength: number,
   validTermIds: ReadonlySet<string>,
+  rowTermIds: ReadonlySet<string>,
   context: string,
 ): PromptTermSpan[] {
   if (!Array.isArray(rawSpans)) {
@@ -224,49 +337,32 @@ function parseTermSpans(
   let prevEnd = -1;
   return rawSpans.map((raw, idx) => {
     if (
-      !isRecord(raw) ||
-      typeof raw.start !== 'number' ||
-      !Number.isInteger(raw.start) ||
-      typeof raw.end !== 'number' ||
-      !Number.isInteger(raw.end) ||
-      typeof raw.termId !== 'string'
+      !Array.isArray(raw) ||
+      raw.length !== 3 ||
+      !isInteger(raw[0]) ||
+      !isInteger(raw[1]) ||
+      typeof raw[2] !== 'string'
     ) {
-      throw new Error(`Invalid kb-ir.json: invalid span at ${context}.spans[${idx}]`);
+      throw new Error(`Invalid kb-ir.json: invalid span tuple at ${context}.spans[${idx}]`);
     }
-    if (raw.start < 0 || raw.start >= raw.end || raw.end > bodyLength) {
+    const [start, end, termId] = raw as [number, number, string];
+    if (start < 0 || start >= end || end > bodyLength) {
       throw new Error(
-        `Invalid kb-ir.json: span out of bounds (${raw.start}, ${raw.end}) for length ${bodyLength} at ${context}.spans[${idx}]`,
+        `Invalid kb-ir.json: span out of bounds (${start}, ${end}) for length ${bodyLength} at ${context}.spans[${idx}]`,
       );
     }
-    if (raw.start < prevEnd) {
+    if (start < prevEnd) {
       throw new Error(`Invalid kb-ir.json: overlapping or unsorted span at ${context}.spans[${idx}]`);
     }
-    if (!validTermIds.has(raw.termId)) {
-      throw new Error(`Invalid kb-ir.json: unknown span termId "${raw.termId}" at ${context}.spans[${idx}]`);
+    if (!validTermIds.has(termId)) {
+      throw new Error(`Invalid kb-ir.json: unknown span termId "${termId}" at ${context}.spans[${idx}]`);
     }
-    prevEnd = raw.end;
-    return {
-      start: raw.start,
-      end: raw.end,
-      termId: raw.termId,
-    };
+    if (!rowTermIds.has(termId)) {
+      throw new Error(`Invalid kb-ir.json: span termId "${termId}" missing from termIds at ${context}.spans[${idx}]`);
+    }
+    prevEnd = end;
+    return { start, end, termId };
   });
-}
-
-function parseTermIdList(
-  rawTermIds: unknown,
-  validTermIds: ReadonlySet<string>,
-  context: string,
-): string[] {
-  if (!isStringArray(rawTermIds)) {
-    throw new Error(`Invalid kb-ir.json: expected string[] termIds at ${context}`);
-  }
-  for (const tid of rawTermIds) {
-    if (!validTermIds.has(tid)) {
-      throw new Error(`Invalid kb-ir.json: unknown termId "${tid}" at ${context}.termIds`);
-    }
-  }
-  return [...rawTermIds];
 }
 
 function parseWarzoneSpec(
@@ -281,10 +377,8 @@ function parseWarzoneSpec(
     !VALID_WARZONES.has(entry.id) ||
     typeof entry.label !== 'string' ||
     typeof entry.file !== 'string' ||
-    typeof entry.baseCount !== 'number' ||
-    !Number.isInteger(entry.baseCount) ||
-    typeof entry.optionCount !== 'number' ||
-    !Number.isInteger(entry.optionCount) ||
+    !isInteger(entry.baseCount) ||
+    !isInteger(entry.optionCount) ||
     typeof entry.placeholder !== 'string' ||
     entry.placeholder.trim().length === 0 ||
     typeof entry.placeholderLabel !== 'string' ||
@@ -302,11 +396,12 @@ function parseWarzoneSpec(
     if (!isRecord(rawRow) || typeof rawRow.note !== 'string' || typeof rawRow.body !== 'string') {
       throw new Error(`Invalid kb-ir.json: invalid base row at ${rctx}`);
     }
+    const { termIds, termIdSet } = parseTermIdList(rawRow.termIds, validTermIds, rctx);
     return {
       note: rawRow.note,
       body: rawRow.body,
-      spans: parseTermSpans(rawRow.spans, rawRow.body.length, validTermIds, rctx),
-      termIds: parseTermIdList(rawRow.termIds, validTermIds, rctx),
+      spans: parseTermSpans(rawRow.spans, rawRow.body.length, validTermIds, termIdSet, rctx),
+      termIds,
     };
   });
 
@@ -334,13 +429,14 @@ function parseWarzoneSpec(
         throw new Error(`Invalid kb-ir.json: invalid option at ${octx}`);
       }
       optionTotal += 1;
+      const { termIds, termIdSet } = parseTermIdList(rawOpt.termIds, validTermIds, octx);
       return {
         id: rawOpt.id,
         title: rawOpt.title,
         note: rawOpt.note,
         body: rawOpt.body,
-        spans: parseTermSpans(rawOpt.spans, rawOpt.body.length, validTermIds, octx),
-        termIds: parseTermIdList(rawOpt.termIds, validTermIds, octx),
+        spans: parseTermSpans(rawOpt.spans, rawOpt.body.length, validTermIds, termIdSet, octx),
+        termIds,
       };
     });
     return {
@@ -367,48 +463,110 @@ function parseWarzoneSpec(
   };
 }
 
+function attachPromptUsages(terms: TermRecord[], warzones: readonly WarzoneSpec[]): void {
+  const usagesByTerm = new Map<string, PromptUsage[]>();
+  const seenByTerm = new Map<string, Set<string>>();
+
+  const recordUsage = (termIds: readonly string[], usage: PromptUsage): void => {
+    const key = promptUsageKey(usage);
+    for (const tid of termIds) {
+      let seen = seenByTerm.get(tid);
+      if (!seen) {
+        seen = new Set<string>();
+        seenByTerm.set(tid, seen);
+      }
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      let list = usagesByTerm.get(tid);
+      if (!list) {
+        list = [];
+        usagesByTerm.set(tid, list);
+      }
+      list.push(usage);
+    }
+  };
+
+  for (const wz of warzones) {
+    for (const row of wz.base) {
+      recordUsage(row.termIds, {
+        warzoneId: wz.id,
+        warzoneLabel: wz.label,
+        kind: 'base',
+        note: row.note,
+        body: row.body,
+      });
+    }
+    for (const group of wz.groups) {
+      for (const opt of group.options) {
+        recordUsage(opt.termIds, {
+          warzoneId: wz.id,
+          warzoneLabel: wz.label,
+          kind: 'option',
+          groupTitle: group.label,
+          optionTitle: opt.title,
+          note: opt.note,
+          body: opt.body,
+        });
+      }
+    }
+  }
+
+  for (const term of terms) {
+    const usages = usagesByTerm.get(term.id);
+    if (usages) {
+      usages.sort(comparePromptUsages);
+      term.promptUsages = usages;
+    }
+  }
+}
+
 function parseKBIR(input: unknown): KBIR {
   if (!isRecord(input) || input.schemaVersion !== 1) {
     throw new Error('Invalid kb-ir.json: expected root object with schemaVersion === 1');
   }
   if (
-    !isRecord(input.stats) ||
-    !Array.isArray(input.domains) ||
+    typeof input.contentHash !== 'string' ||
     !isRecord(input.references) ||
     !Array.isArray(input.terms) ||
-    !Array.isArray(input.warzones) ||
-    !Array.isArray(input.prompts)
+    !Array.isArray(input.warzones)
   ) {
-    throw new Error('Invalid kb-ir.json: missing required top-level collections');
+    throw new Error('Invalid kb-ir.json: missing required top-level fields');
   }
 
-  validateReferences(input.references);
-  const promptPool: readonly PromptUsage[] = input.prompts.map(parsePromptUsage);
+  const stats = parseStats(input.stats);
+  const domains = parseDomains(input.domains);
+  const references = parseReferences(input.references);
+
+  const validTermIds = new Set<string>();
   const terms: TermRecord[] = input.terms.map((rawEntry, idx) => {
-    const entry = validateTermShape(rawEntry, idx);
-    const promptUsageIds = entry.promptUsageIds as unknown[];
-    const resolved: PromptUsage[] = promptUsageIds.map((pid) => {
-      if (typeof pid !== 'number' || !Number.isInteger(pid) || pid < 0 || pid >= promptPool.length) {
-        throw new Error(`Invalid kb-ir.json: invalid promptUsageId ${String(pid)} at terms[${idx}]`);
-      }
-      const usage = promptPool[pid];
-      if (!usage) {
-        throw new Error(`Invalid kb-ir.json: missing prompt at index ${pid} for terms[${idx}]`);
-      }
-      return usage;
-    });
-    const { promptUsageIds: _ignored, ...rest } = entry;
-    return { ...(rest as unknown as TermRecord), promptUsages: resolved };
+    const term = parseTermRecord(rawEntry, idx);
+    if (validTermIds.has(term.id)) {
+      throw new Error(`Invalid kb-ir.json: duplicate term id "${term.id}" at terms[${idx}]`);
+    }
+    validTermIds.add(term.id);
+    return term;
   });
 
-  const validTermIds = new Set<string>(terms.map((term) => term.id));
-  const warzones: WarzoneSpec[] = input.warzones.map((rawWz, idx) =>
-    parseWarzoneSpec(rawWz, idx, validTermIds),
-  );
+  const seenWarzoneIds = new Set<WarzoneId>();
+  const warzones: WarzoneSpec[] = input.warzones.map((rawWz, idx) => {
+    const wz = parseWarzoneSpec(rawWz, idx, validTermIds);
+    if (seenWarzoneIds.has(wz.id)) {
+      throw new Error(`Invalid kb-ir.json: duplicate warzone id "${wz.id}" at warzones[${idx}]`);
+    }
+    seenWarzoneIds.add(wz.id);
+    return wz;
+  });
+
+  attachPromptUsages(terms, warzones);
 
   return {
-    ...(input as unknown as KBIR),
     schemaVersion: 1,
+    contentHash: input.contentHash,
+    stats,
+    domains,
+    references,
     terms,
     warzones,
   };

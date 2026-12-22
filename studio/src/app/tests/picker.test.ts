@@ -1,7 +1,12 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { getCatalog, type WarzoneSpec } from '../../packages/kb-catalog';
+import {
+  getCatalog,
+  getTermById,
+  type WarzoneSpec,
+} from '../../packages/kb-catalog';
+import { stripMarkdown } from '../markdown';
 import {
   PromptPickerView,
   assemblePlainPrompt,
@@ -68,6 +73,37 @@ describe('buildPromptSegments', () => {
       { kind: 'text', text: ' ' },
       { kind: 'term', text: 'B', termId: 'b' },
     ]);
+  });
+
+  it('handles repeated placeholders and prefers earliest longest span when term spans overlap', () => {
+    const body = '为 <T> 构建交互动画并在 <T> 中保持帧率';
+    const placeholder = '<T>';
+    const firstTermStart = body.indexOf('交互动画');
+    const spans = [
+      // Shorter span inside a longer span starting at the same index
+      { start: firstTermStart, end: firstTermStart + 2, termId: 'short-dup' },
+      { start: firstTermStart, end: firstTermStart + 4, termId: 'long-win' },
+      // Overlapping span starting in the middle of the accepted span
+      { start: firstTermStart + 2, end: firstTermStart + 6, termId: 'mid-overlap' },
+      // Out-of-bounds / empty spans should be dropped
+      { start: -1, end: 2, termId: 'neg' },
+      { start: 5, end: 5, termId: 'empty' },
+      { start: 0, end: body.length + 10, termId: 'oob' },
+    ];
+
+    const segments = buildPromptSegments(body, spans, placeholder, '星河图谱');
+    expect(segments).toEqual([
+      { kind: 'text', text: '为 ' },
+      { kind: 'topic', text: '星河图谱', filled: true },
+      { kind: 'text', text: ' 构建' },
+      { kind: 'term', text: '交互动画', termId: 'long-win' },
+      { kind: 'text', text: '并在 ' },
+      { kind: 'topic', text: '星河图谱', filled: true },
+      { kind: 'text', text: ' 中保持帧率' },
+    ]);
+    expect(segments.map((s) => s.text).join('')).toBe(
+      '为 星河图谱 构建交互动画并在 星河图谱 中保持帧率'
+    );
   });
 });
 
@@ -155,6 +191,16 @@ describe('assemblePlainPrompt', () => {
       ].join('\n')
     );
   });
+
+  it('preserves literal $& and $$ tokens in topic without replacement expansion', () => {
+    const output = assemblePlainPrompt(
+      sampleWarzone,
+      '价格 $$100 & $& 特惠',
+      {},
+      false
+    );
+    expect(output.split('\n')[0]).toBe('制作 价格 $$100 & $& 特惠 落地页');
+  });
 });
 
 describe('PromptPickerView static render', () => {
@@ -180,9 +226,66 @@ describe('PromptPickerView static render', () => {
 
     expect(html).toContain('class="prompt-term-chip"');
     expect(html).toContain('class="picker-ref-chip ');
+    expect(html).toContain('class="container"');
+    expect(html).toContain('class="mastery-dot is-');
+    expect(html).toContain('role="status"');
     expect(html).toContain('保留 [中文说明] 标签');
     expect(html).toContain('一键复制发令卡');
     expect(html).toContain('重置本战区');
     expect(html).toContain('本卡涉及术语 · 点击查看四层详解');
+
+    // Inactive tabs must not expose dangling aria-controls pointers
+    const ariaControlsCount = (html.match(/aria-controls="/g) ?? []).length;
+    expect(ariaControlsCount).toBe(1);
+  });
+
+  it('renders an empty state wrapped in .container when warzones is empty', () => {
+    const html = renderToStaticMarkup(
+      createElement(PromptPickerView, {
+        warzones: [],
+        masteryRecords: {},
+        onSelectTerm: () => {},
+      })
+    );
+
+    expect(html).toContain('class="container"');
+    expect(html).toContain('暂无可用战区发令卡数据。');
+  });
+
+  it('strips raw markdown backticks from svg-canvas-preloader zhName', () => {
+    const term = getTermById('svg-canvas-preloader');
+    expect(term).toBeDefined();
+    if (!term) return;
+
+    const syntheticWarzone: WarzoneSpec = {
+      id: 'web',
+      label: '测试战区',
+      file: 'guides/test.md',
+      baseCount: 1,
+      optionCount: 0,
+      placeholder: '<主题>',
+      placeholderLabel: '主题',
+      base: [
+        {
+          note: '预加载',
+          body: '请参考预加载策略',
+          spans: [{ start: 3, end: 6, termId: term.id }],
+          termIds: [term.id],
+        },
+      ],
+      groups: [],
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(PromptPickerView, {
+        warzones: [syntheticWarzone],
+        masteryRecords: {},
+        onSelectTerm: () => {},
+      })
+    );
+
+    const stripped = stripMarkdown(term.zhName);
+    expect(html).toContain(stripped);
+    expect(html).not.toContain('`');
   });
 });

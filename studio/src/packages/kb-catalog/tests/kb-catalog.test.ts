@@ -135,8 +135,18 @@ describe('kb-catalog package entrypoint', () => {
           prevEnd = span.end;
           warzoneSpanCount += 1;
         }
+        expect(new Set(termIds).size).toBe(termIds.length);
         for (const tid of termIds) {
           expect(getTermById(tid)).toBeDefined();
+        }
+        for (const span of spans) {
+          const slice = body.slice(span.start, span.end);
+          if (/^[A-Za-z0-9]+$/.test(slice)) {
+            const before = span.start > 0 ? body[span.start - 1]! : '';
+            const after = span.end < body.length ? body[span.end]! : '';
+            expect(/^[A-Za-z0-9]$/.test(before)).toBe(false);
+            expect(/^[A-Za-z0-9]$/.test(after)).toBe(false);
+          }
         }
       };
 
@@ -154,5 +164,28 @@ describe('kb-catalog package entrypoint', () => {
       expect(wz!.optionCount).toBe(optionCount);
       expect(warzoneSpanCount).toBeGreaterThan(0);
     }
+
+    // Domain-aware span tie-breaking checks
+    const webWz = getWarzoneById('web')!;
+    const webSpineSpans = webWz.base.flatMap((row) =>
+      row.spans
+        .filter((sp) => row.body.slice(sp.start, sp.end) === 'Spine')
+        .map((sp) => sp.termId),
+    );
+    expect(webSpineSpans.length).toBeGreaterThan(0);
+    expect(webSpineSpans.every((tid) => tid === 'web-spine')).toBe(true);
+
+    const worldWz = getWarzoneById('world')!;
+    const worldRippleSpans = worldWz.groups.flatMap((group) =>
+      group.options.flatMap((opt) =>
+        opt.spans
+          .filter((sp) => opt.body.slice(sp.start, sp.end) === '涟漪')
+          .map((sp) => sp.termId),
+      ),
+    );
+    expect(worldRippleSpans.length).toBeGreaterThan(0);
+    expect(worldRippleSpans.every((tid) => tid === 'world-water')).toBe(true);
+
+    expect(getTermById('gestalt')!.promptUsages.length).toBeGreaterThan(0);
   });
 });

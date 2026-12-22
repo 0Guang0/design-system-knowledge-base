@@ -127,24 +127,7 @@
   color: var(--ink-muted);
 }
 
-/* ========== Mastery Dots & Pills ========== */
-.skill-mastery-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--ink-muted);
-}
-
-.skill-mastery-dot.is-understood {
-  background: var(--accent);
-}
-
-.skill-mastery-dot.is-practiced {
-  background: var(--status-good);
-}
-
+/* ========== Mastery Pills ========== */
 .skill-mastery-pill {
   display: inline-flex;
   align-items: center;
@@ -159,26 +142,14 @@
   color: var(--ink-secondary);
 }
 
-.skill-mastery-pill.is-unseen .skill-mastery-dot {
-  background: var(--ink-muted);
-}
-
 .skill-mastery-pill.is-understood {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
-.skill-mastery-pill.is-understood .skill-mastery-dot {
-  background: var(--accent);
-}
-
 .skill-mastery-pill.is-practiced {
   background: var(--status-good-soft);
   color: var(--status-good);
-}
-
-.skill-mastery-pill.is-practiced .skill-mastery-dot {
-  background: var(--status-good);
 }
 
 .skill-sandbox-tag {
@@ -293,7 +264,7 @@
   background: var(--bg-surface);
   box-shadow: var(--shadow-card);
   overflow: hidden;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 160ms ease;
 }
 
 .skill-rec-card:hover {
@@ -718,7 +689,7 @@
   fill: none;
   stroke: var(--border-strong);
   stroke-width: 1.4;
-  transition: opacity 160ms ease, stroke-width 160ms ease;
+  transition: opacity 160ms ease;
 }
 
 .skill-edge.is-default {
@@ -830,7 +801,7 @@
   box-shadow: var(--shadow-card);
   overflow: hidden;
   transition: opacity 160ms ease, border-color 160ms ease,
-    background-color 160ms ease, box-shadow 160ms ease;
+    background-color 160ms ease;
 }
 
 .skill-node:hover {
@@ -838,19 +809,22 @@
 }
 
 .skill-node.is-focused {
-  border: 2px solid var(--accent);
+  border-color: var(--accent);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-card-hover);
 }
 
 .skill-node.is-ancestor {
-  border: 1.5px solid var(--accent-ink);
+  border-color: var(--accent-ink);
   background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--accent-ink);
 }
 
 .skill-node.is-descendant {
-  border: 1.5px dashed var(--ink-primary);
+  border-style: dashed;
+  border-color: var(--ink-primary);
   background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
 }
 
 .skill-node.is-dimmed {
@@ -1030,16 +1004,5 @@
   .skill-rec-grid,
   .skill-standalone-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skill-tree-view *,
-  .skill-tree-view *::before,
-  .skill-tree-view *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

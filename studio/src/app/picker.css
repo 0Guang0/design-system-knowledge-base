@@ -125,7 +125,7 @@
 
 .picker-preview-col {
   position: sticky;
-  top: 84px;
+  top: 144px;
   min-width: 0;
 }
 
@@ -598,26 +598,6 @@
   outline-offset: 2px;
 }
 
-/* ========== Mastery Dots ========== */
-.picker-mastery-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.picker-mastery-dot-unseen {
-  background: var(--ink-muted);
-}
-
-.picker-mastery-dot-understood {
-  background: var(--accent);
-}
-
-.picker-mastery-dot-practiced {
-  background: var(--status-good);
-}
-
 /* ========== Referenced Terms Strip ========== */
 .picker-ref-strip {
   padding-top: 14px;
@@ -747,11 +727,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .picker-tab,
-  .picker-option-card,
-  .picker-btn,
+@media (pointer: coarse) {
   .prompt-term-chip {
-    transition-duration: 0.01ms !important;
+    padding: 8px 12px;
+    margin: 3px 2px;
   }
 }

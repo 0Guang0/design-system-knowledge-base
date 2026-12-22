@@ -177,4 +177,65 @@ describe('skill-graph package entrypoint', () => {
     expect(rebuilt.brokenCycleEdges).toEqual(graph.brokenCycleEdges);
     expect(rebuilt.tiers).toEqual(graph.tiers);
   });
+
+  it('handles empty input and computes longest-path tiers on a diamond DAG', () => {
+    const empty = buildSkillGraph([]);
+    expect(empty.nodes).toEqual([]);
+    expect(empty.edges).toEqual([]);
+    expect(empty.tiers).toEqual([]);
+    expect(empty.maxTier).toBe(0);
+    expect(empty.connectedCount).toBe(0);
+    expect(empty.standaloneCount).toBe(0);
+    expect(empty.brokenCycleEdges).toEqual([]);
+    expect(getRecommendedNext(empty, new Set(), new Set())).toEqual([]);
+
+    // Diamond: A -> B -> C and A -> C => tier(C) must be 2
+    const diamond = buildSkillGraph([
+      makeTerm('A'),
+      makeTerm('B', ['A']),
+      makeTerm('C', ['A', 'B']),
+    ]);
+    expect(diamond.nodeMap.get('A')?.tier).toBe(0);
+    expect(diamond.nodeMap.get('B')?.tier).toBe(1);
+    expect(diamond.nodeMap.get('C')?.tier).toBe(2);
+    expect(diamond.maxTier).toBe(2);
+    expect(diamond.tiers).toEqual([['A'], ['B'], ['C']]);
+
+    const chainB = getLearningChain(diamond, 'B');
+    expect([...chainB.directPrereqs]).toEqual(['A']);
+    expect([...chainB.ancestors]).toEqual(['A']);
+    expect([...chainB.directDependents]).toEqual(['C']);
+    expect([...chainB.descendants]).toEqual(['C']);
+
+    const chainC = getLearningChain(diamond, 'C');
+    expect(new Set(chainC.directPrereqs)).toEqual(new Set(['A', 'B']));
+    expect(new Set(chainC.ancestors)).toEqual(new Set(['A', 'B']));
+    expect(chainC.directDependents.size).toBe(0);
+    expect(chainC.descendants.size).toBe(0);
+  });
+
+  it('respects limit <= 0, partial prereqs, and standalone deprioritization in recommendations', () => {
+    const terms: TermRecord[] = [
+      makeTerm('p1'),
+      makeTerm('p2'),
+      makeTerm('target', ['p1', 'p2']),
+      makeTerm('solo'),
+    ];
+    const graph = buildSkillGraph(terms);
+
+    expect(getRecommendedNext(graph, new Set(), new Set(), 0)).toEqual([]);
+    expect(getRecommendedNext(graph, new Set(), new Set(), -3)).toEqual([]);
+
+    // Initial order: connected tier-0 foundations (p1, p2) before standalone (solo)
+    const initial = getRecommendedNext(graph, new Set(), new Set(), 10);
+    expect(initial.map((r) => r.termId)).toEqual(['p1', 'p2', 'solo']);
+
+    // Partial prereqs (1 of 2 met) must NOT unlock 'target'
+    const partial = getRecommendedNext(graph, new Set(['p1']), new Set(), 10);
+    expect(partial.map((r) => r.termId)).toEqual(['p2', 'solo']);
+
+    // Once both p1 and p2 are met, 'target' unlocks and ranks ahead of 'solo'
+    const unlocked = getRecommendedNext(graph, new Set(['p1']), new Set(['p2']), 10);
+    expect(unlocked.map((r) => r.termId)).toEqual(['target', 'solo', 'p2']);
+  });
 });

@@ -20,7 +20,7 @@ import {
 } from '../packages/mastery';
 import { applyTheme, loadTheme, type ThemeMode } from '../packages/theme';
 import { stripMarkdown } from './markdown';
-import { PromptPickerView } from './PromptPickerView';
+import { PromptPickerView, type PickerDraft } from './PromptPickerView';
 import { SearchHero, type MasteryFilter } from './SearchHero';
 import { SkillTreeView } from './SkillTreeView';
 import { TermCardGrid, type StrippedTermText } from './TermCardGrid';
@@ -47,7 +47,14 @@ export function App() {
   }, [catalog]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const [activeView, setActiveView] = useState<WorkspaceView>('explore');
+  const [pickerDraft, setPickerDraft] = useState<PickerDraft>(() => ({
+    activeWarzoneId: catalog.warzones[0]?.id ?? '',
+    topicsByWarzone: {},
+    selectionsByWarzone: {},
+    includeNotes: false,
+  }));
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [masteryRecords, setMasteryRecords] = useState<
     Record<string, MasteryLevel>
@@ -186,6 +193,13 @@ export function App() {
     });
   }, []);
 
+  const handleViewChange = useCallback((view: WorkspaceView) => {
+    setActiveView(view);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0 });
+    }
+  }, []);
+
   const handleCloseDrawer = useCallback(() => {
     setDrawer({ activeTermId: null, history: [] });
   }, []);
@@ -205,13 +219,13 @@ export function App() {
         summary={summary}
         theme={theme}
         activeView={activeView}
-        onViewChange={setActiveView}
+        onViewChange={handleViewChange}
         onToggleTheme={handleToggleTheme}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
       />
 
-      <main>
+      <main ref={mainRef} tabIndex={-1}>
         {activeView === 'explore' ? (
           <>
             <SearchHero
@@ -246,6 +260,8 @@ export function App() {
           <PromptPickerView
             warzones={catalog.warzones}
             masteryRecords={masteryRecords}
+            draft={pickerDraft}
+            onDraftChange={setPickerDraft}
             onSelectTerm={handleOpenTerm}
           />
         ) : (
@@ -267,7 +283,7 @@ export function App() {
           knownTermIds={validTermIds}
           canGoBack={drawer.history.length > 0}
           onBack={handleDrawerBack}
-          fallbackFocusRef={searchInputRef}
+          fallbackFocusRef={activeView === 'explore' ? searchInputRef : mainRef}
           onClose={handleCloseDrawer}
           onSetMastery={handleSetMastery}
           onNavigateTerm={handleNavigateTerm}

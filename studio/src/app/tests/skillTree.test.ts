@@ -1,9 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { getCatalog } from '../../packages/kb-catalog';
+import { getCatalog, getTermById } from '../../packages/kb-catalog';
 import type { MasteryLevel } from '../../packages/mastery';
 import { buildSkillGraph, getRecommendedNext } from '../../packages/skill-graph';
+import { stripMarkdown } from '../markdown';
 import { SkillTreeView } from '../SkillTreeView';
 
 function renderSkillTree(
@@ -60,7 +61,7 @@ describe('SkillTreeView SSR rendering behavior', () => {
       const term = termById.get(rec.termId);
       expect(term).toBeDefined();
       if (term) {
-        expect(html).toContain(term.zhName);
+        expect(html).toContain(stripMarkdown(term.zhName));
       }
       if (rec.reason === 'foundation') {
         expect(html).toContain('地基必学');
@@ -118,5 +119,33 @@ describe('SkillTreeView SSR rendering behavior', () => {
     expect(html).toContain('已懂 <strong>0</strong>');
     expect(html).toContain('未了解 <strong>0</strong>');
     expect(html).toContain('均已标记为「已实战用过」');
+  });
+
+  it('renders an empty board state when terms is empty', () => {
+    const catalog = getCatalog();
+    const html = renderToStaticMarkup(
+      createElement(SkillTreeView, {
+        terms: [],
+        domains: catalog.domains,
+        warzones: catalog.warzones,
+        masteryRecords: {},
+        demoTermIds: new Set<string>(),
+        onSelectTerm: () => {},
+      }),
+    );
+
+    expect(html).toContain('class="skill-empty-board"');
+    expect(html).toContain('暂无依赖脉络节点数据');
+  });
+
+  it('strips raw markdown backticks from svg-canvas-preloader zhName in SSR output', () => {
+    const target = getTermById('svg-canvas-preloader');
+    expect(target).toBeDefined();
+    if (!target) return;
+
+    const html = renderSkillTree();
+    expect(html).not.toContain('`');
+    expect(html).toContain('class="mastery-dot is-');
+    expect(html).toContain(stripMarkdown(target.zhName));
   });
 });
