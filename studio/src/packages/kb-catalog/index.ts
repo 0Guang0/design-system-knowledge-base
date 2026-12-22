@@ -1,10 +1,15 @@
 export type {
   DomainId,
   KBIR,
+  PickerBaseRow,
+  PickerOption,
+  PickerOptionGroup,
+  PromptTermSpan,
   PromptUsage,
   ReferenceExcerpt,
   TermRecord,
   WarzoneId,
+  WarzoneSpec,
 } from './lib/catalog';
 export {
   getCatalog,

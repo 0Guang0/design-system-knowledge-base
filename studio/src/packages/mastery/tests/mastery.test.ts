@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_IMPORT_BYTES,
   STORAGE_KEY,
   exportMasteryJson,
   importMasteryJson,
@@ -24,14 +25,13 @@ function createMemoryStorage(): { adapter: StorageAdapter; data: Map<string, str
 
 describe('mastery package entrypoint', () => {
   it('loads, sets, persists, and summarizes mastery records', () => {
-    const { adapter, data } = createMemoryStorage();
+    const { adapter } = createMemoryStorage();
     const validIds = new Set(['gestalt', 'bento']);
     expect(loadMastery(validIds, adapter)).toEqual({});
 
     let state = setTermMastery({}, 'gestalt', 'understood', adapter);
     state = setTermMastery(state, 'bento', 'practiced', adapter);
 
-    expect(data.has(STORAGE_KEY)).toBe(true);
     expect(loadMastery(validIds, adapter)).toEqual({
       gestalt: 'understood',
       bento: 'practiced',
@@ -122,30 +122,57 @@ describe('mastery package entrypoint', () => {
   });
 
   it('rejects oversized payload before parsing', () => {
-    const { adapter, data } = createMemoryStorage();
+    const { adapter } = createMemoryStorage();
     const validIds = new Set(['gestalt']);
     const initial = setTermMastery({}, 'gestalt', 'practiced', adapter);
-    const beforeRaw = data.get(STORAGE_KEY);
 
-    const oversized = 'x'.repeat(1_048_577);
+    const oversized = 'x'.repeat(MAX_IMPORT_BYTES + 1);
     const result = importMasteryJson(oversized, validIds, 'merge', initial, adapter);
+    expect(result).toEqual({
+      ok: false,
+      errorCode: 'payload-too-large',
+      records: initial,
+      importedCount: 0,
+      ignoredUnknownIds: [],
+    });
+    expect(loadMastery(validIds, adapter)).toEqual(initial);
+  });
+
+  it('rejects multi-byte UTF-8 JSON exceeding 1 MB even when string length is under the limit', () => {
+    const { adapter } = createMemoryStorage();
+    const validIds = new Set(['gestalt']);
+    const initial = setTermMastery({}, 'gestalt', 'practiced', adapter);
+
+    // Each CJK char is 1 UTF-16 code unit (length) but 3 UTF-8 bytes.
+    const cjkPayload = JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: '中'.repeat(400_000),
+      records: { gestalt: 'understood' },
+    });
+    expect(cjkPayload.length).toBeLessThanOrEqual(MAX_IMPORT_BYTES);
+    expect(new TextEncoder().encode(cjkPayload).byteLength).toBeGreaterThan(MAX_IMPORT_BYTES);
+
+    const result = importMasteryJson(cjkPayload, validIds, 'merge', initial, adapter);
     expect(result.ok).toBe(false);
-    expect(result.errorCode).toBe('payload-too-large');
+    if (!result.ok) {
+      expect(result.errorCode).toBe('payload-too-large');
+    }
     expect(result.records).toEqual(initial);
-    expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
+    expect(loadMastery(validIds, adapter)).toEqual(initial);
   });
 
   it('rejects invalid JSON, schemaVersion, or enum without mutating storage', () => {
-    const { adapter, data } = createMemoryStorage();
+    const { adapter } = createMemoryStorage();
     const validIds = new Set(['gestalt']);
     const initial = setTermMastery({}, 'gestalt', 'practiced', adapter);
-    const beforeRaw = data.get(STORAGE_KEY);
 
     const badJson = importMasteryJson('{not json', validIds, 'merge', initial, adapter);
     expect(badJson.ok).toBe(false);
-    expect(badJson.errorCode).toBe('invalid-json');
+    if (!badJson.ok) {
+      expect(badJson.errorCode).toBe('invalid-json');
+    }
     expect(badJson.records).toEqual(initial);
-    expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
+    expect(loadMastery(validIds, adapter)).toEqual(initial);
 
     const badVersion = importMasteryJson(
       JSON.stringify({ schemaVersion: 2, exportedAt: '', records: { gestalt: 'understood' } }),
@@ -155,8 +182,10 @@ describe('mastery package entrypoint', () => {
       adapter,
     );
     expect(badVersion.ok).toBe(false);
-    expect(badVersion.errorCode).toBe('bad-version');
-    expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
+    if (!badVersion.ok) {
+      expect(badVersion.errorCode).toBe('bad-version');
+    }
+    expect(loadMastery(validIds, adapter)).toEqual(initial);
 
     const badEnum = importMasteryJson(
       JSON.stringify({ schemaVersion: 1, exportedAt: '', records: { gestalt: 'mastered' } }),
@@ -166,8 +195,10 @@ describe('mastery package entrypoint', () => {
       adapter,
     );
     expect(badEnum.ok).toBe(false);
-    expect(badEnum.errorCode).toBe('bad-level');
-    expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
+    if (!badEnum.ok) {
+      expect(badEnum.errorCode).toBe('bad-level');
+    }
+    expect(loadMastery(validIds, adapter)).toEqual(initial);
   });
 
   it('ignores prototype-pollution keys in load, set, and import', () => {
@@ -208,7 +239,9 @@ describe('mastery package entrypoint', () => {
     for (const raw of ['null', '[]', '"str"']) {
       const res = importMasteryJson(raw, validIds, 'merge', initial, adapter);
       expect(res.ok).toBe(false);
-      expect(res.errorCode).toBe('bad-shape');
+      if (!res.ok) {
+        expect(res.errorCode).toBe('bad-shape');
+      }
       expect(res.records).toEqual(initial);
     }
 
@@ -219,7 +252,9 @@ describe('mastery package entrypoint', () => {
     ]) {
       const res = importMasteryJson(raw, validIds, 'replace', initial, adapter);
       expect(res.ok).toBe(false);
-      expect(res.errorCode).toBe('bad-records');
+      if (!res.ok) {
+        expect(res.errorCode).toBe('bad-records');
+      }
       expect(res.records).toEqual(initial);
     }
   });

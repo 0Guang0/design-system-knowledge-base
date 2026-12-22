@@ -1,14 +1,21 @@
-import { memo, useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import type {
-  ImportErrorCode,
-  ImportResult,
-  MasterySummary,
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
+import {
+  MAX_IMPORT_BYTES,
+  type ImportErrorCode,
+  type ImportResult,
+  type MasterySummary,
 } from '../packages/mastery';
 import type { ThemeMode } from '../packages/theme';
 import { copyText } from './copy';
 import { useDialogA11y } from './useDialogA11y';
-
-const MAX_IMPORT_BYTES = 1_048_576;
 
 const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   'payload-too-large': '文件过大（超过 1 MB），请确认选择了正确的进度备份文件。',
@@ -19,15 +26,27 @@ const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   'bad-level': '备份中包含无效的掌握度等级值。',
 };
 
+export type WorkspaceView = 'explore' | 'picker' | 'tree';
+
+const WORKSPACE_TABS: readonly { id: WorkspaceView; label: string }[] = [
+  { id: 'explore', label: '术语检索' },
+  { id: 'picker', label: '发令卡拼装台' },
+  { id: 'tree', label: '技能树路径' },
+];
+
 export interface TopBarProps {
   totalTerms: number;
   demoCount: number;
   summary: MasterySummary;
   theme: ThemeMode;
+  activeView: WorkspaceView;
+  onViewChange: (view: WorkspaceView) => void;
   onToggleTheme: () => void;
   onExportJson: () => string;
   onImportJson: (rawJson: string, mode: 'merge' | 'replace') => ImportResult;
 }
+
+type ImportModeState = 'merge' | 'replace' | 'replace-armed';
 
 type FeedbackState =
   | { kind: 'idle' }
@@ -39,17 +58,30 @@ export const TopBar = memo(function TopBar({
   demoCount,
   summary,
   theme,
+  activeView,
+  onViewChange,
   onToggleTheme,
   onExportJson,
   onImportJson,
 }: TopBarProps) {
   const [backupOpen, setBackupOpen] = useState(false);
   const [importText, setImportText] = useState('');
-  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
-  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [importModeState, setImportModeState] =
+    useState<ImportModeState>('merge');
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
 
   const modalRef = useRef<HTMLDivElement>(null);
+  const fileReadSeqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      fileReadSeqRef.current += 1;
+    };
+  }, []);
+
+  const disarmReplace = useCallback(() => {
+    setImportModeState((prev) => (prev === 'replace-armed' ? 'replace' : prev));
+  }, []);
 
   const exportPreview = useMemo(
     () => (backupOpen ? onExportJson() : ''),
@@ -57,11 +89,12 @@ export const TopBar = memo(function TopBar({
   );
 
   const closeBackup = useCallback(() => {
+    fileReadSeqRef.current += 1;
     setBackupOpen(false);
     setImportText('');
-    setConfirmReplace(false);
+    disarmReplace();
     setFeedback({ kind: 'idle' });
-  }, []);
+  }, [disarmReplace]);
 
   useDialogA11y({
     open: backupOpen,
@@ -70,8 +103,9 @@ export const TopBar = memo(function TopBar({
   });
 
   function openBackup() {
+    fileReadSeqRef.current += 1;
     setImportText('');
-    setConfirmReplace(false);
+    disarmReplace();
     setFeedback({ kind: 'idle' });
     setBackupOpen(true);
   }
@@ -106,19 +140,22 @@ export const TopBar = memo(function TopBar({
       return;
     }
     if (file.size > MAX_IMPORT_BYTES) {
-      setConfirmReplace(false);
+      fileReadSeqRef.current += 1;
+      disarmReplace();
       setFeedback({
         kind: 'err',
-        message: '文件过大（超过 1 MB），请确认选择了正确的进度备份文件。',
+        message: IMPORT_ERROR_MESSAGES['payload-too-large'],
       });
       e.target.value = '';
       return;
     }
+    const seq = ++fileReadSeqRef.current;
     const reader = new FileReader();
     reader.onload = () => {
+      if (fileReadSeqRef.current !== seq) return;
       if (typeof reader.result === 'string') {
         setImportText(reader.result);
-        setConfirmReplace(false);
+        disarmReplace();
         setFeedback({
           kind: 'ok',
           message: `已读取文件「${file.name}」，确认模式后点击导入。`,
@@ -126,6 +163,7 @@ export const TopBar = memo(function TopBar({
       }
     };
     reader.onerror = () => {
+      if (fileReadSeqRef.current !== seq) return;
       setFeedback({ kind: 'err', message: '读取文件失败，请直接粘贴 JSON。' });
     };
     reader.readAsText(file, 'utf-8');
@@ -134,22 +172,25 @@ export const TopBar = memo(function TopBar({
 
   function handleApplyImport() {
     if (!importText.trim()) {
-      setConfirmReplace(false);
+      disarmReplace();
       setFeedback({ kind: 'err', message: '请先粘贴 JSON 内容或选择备份文件。' });
       return;
     }
-    if (importMode === 'replace' && !confirmReplace) {
-      setConfirmReplace(true);
+    if (importModeState === 'replace') {
+      setImportModeState('replace-armed');
       setFeedback({
         kind: 'err',
         message: '覆盖模式将清空当前本地进度，再次点击「确认覆盖导入」继续。',
       });
       return;
     }
-    const result = onImportJson(importText, importMode);
+    const result = onImportJson(
+      importText,
+      importModeState === 'merge' ? 'merge' : 'replace'
+    );
     if (result.ok) {
       setImportText('');
-      setConfirmReplace(false);
+      disarmReplace();
       const unknownNote =
         result.ignoredUnknownIds.length > 0
           ? `（已忽略 ${result.ignoredUnknownIds.length} 个未知词条 ID）`
@@ -159,13 +200,10 @@ export const TopBar = memo(function TopBar({
         message: `导入成功：共更新 ${result.importedCount} 条记录${unknownNote}。`,
       });
     } else {
-      setConfirmReplace(false);
-      const message = result.errorCode
-        ? IMPORT_ERROR_MESSAGES[result.errorCode]
-        : '导入失败，请检查 JSON 格式。';
+      disarmReplace();
       setFeedback({
         kind: 'err',
-        message,
+        message: IMPORT_ERROR_MESSAGES[result.errorCode],
       });
     }
   }
@@ -217,6 +255,24 @@ export const TopBar = memo(function TopBar({
               </button>
             </div>
           </div>
+
+          <nav className="workspace-nav" aria-label="工作台视图切换">
+            {WORKSPACE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={
+                  activeView === tab.id
+                    ? 'workspace-nav-btn is-active'
+                    : 'workspace-nav-btn'
+                }
+                aria-current={activeView === tab.id ? 'page' : undefined}
+                onClick={() => onViewChange(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
         </div>
       </header>
 
@@ -303,7 +359,7 @@ export const TopBar = memo(function TopBar({
                 value={importText}
                 onChange={(e) => {
                   setImportText(e.target.value);
-                  setConfirmReplace(false);
+                  disarmReplace();
                   setFeedback({ kind: 'idle' });
                 }}
               />
@@ -313,10 +369,9 @@ export const TopBar = memo(function TopBar({
                   <input
                     type="radio"
                     name="import-mode"
-                    checked={importMode === 'merge'}
+                    checked={importModeState === 'merge'}
                     onChange={() => {
-                      setImportMode('merge');
-                      setConfirmReplace(false);
+                      setImportModeState('merge');
                       setFeedback({ kind: 'idle' });
                     }}
                   />
@@ -326,10 +381,9 @@ export const TopBar = memo(function TopBar({
                   <input
                     type="radio"
                     name="import-mode"
-                    checked={importMode === 'replace'}
+                    checked={importModeState !== 'merge'}
                     onChange={() => {
-                      setImportMode('replace');
-                      setConfirmReplace(false);
+                      setImportModeState('replace');
                       setFeedback({ kind: 'idle' });
                     }}
                   />
@@ -343,7 +397,7 @@ export const TopBar = memo(function TopBar({
                   className="btn btn-accent"
                   onClick={handleApplyImport}
                 >
-                  {importMode === 'replace' && confirmReplace
+                  {importModeState === 'replace-armed'
                     ? '确认覆盖导入'
                     : '执行导入'}
                 </button>

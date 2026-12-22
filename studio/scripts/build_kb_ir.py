@@ -15,7 +15,6 @@ import json
 import re
 import sys
 import textwrap
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +60,7 @@ DOMAIN_ORDER = [
 ]
 
 # Explicit high-precision aliases per term id for reverse-linking guide prompt lines.
-# ASCII tokens <= 4 chars are matched with word boundaries to avoid false substrings.
+# Pure ASCII alphanumeric aliases use word boundaries to avoid mid-identifier matches.
 TERM_ALIASES: dict[str, list[str]] = {
     # visual (learn/01)
     "whitespace": ["留白", "padding-block", "60ch", "垂直节律", "Vertical Rhythm", "Whitespace"],
@@ -449,26 +448,97 @@ def parse_guide_section2_links(guide_path: Path) -> set[str]:
     return set(re.findall(r"\(\.\./learn/[^)#]+#([^)]+)\)", m2.group(0)))
 
 
-@lru_cache(maxsize=None)
-def compile_alias_pattern(alias: str) -> re.Pattern[str]:
+def compile_alias_source(alias: str) -> str:
     escaped = re.escape(alias)
-    # Use ASCII word boundaries for short/pure ASCII tokens so e.g. 'ok'/'ao'/'gi'/'H1' don't false-match
-    if alias.isascii() and re.match(r"^[A-Za-z0-9]+$", alias) and len(alias) <= 5:
-        return re.compile(rf"(?<![A-Za-z0-9]){escaped}(?![A-Za-z0-9])", re.I)
-    return re.compile(escaped, re.I)
+    # Use ASCII word boundaries for all pure ASCII alphanumeric aliases so e.g.
+    # 'ToneMapping' doesn't match inside 'ACESFilmicToneMapping' or 'WebGPU' inside 'isWebGPUBackend'.
+    if alias.isascii() and re.match(r"^[A-Za-z0-9]+$", alias):
+        return rf"(?<![A-Za-z0-9]){escaped}(?![A-Za-z0-9])"
+    return escaped
 
 
-def match_term_aliases(term_id: str, en_name: str, zh_name: str, haystack: str, compiled_cache: dict[str, list[re.Pattern[str]]]) -> bool:
-    if term_id not in compiled_cache:
-        # Use curated high-precision aliases to avoid noisy generic stems (e.g. "程序化", "风格", "校准").
-        # Only fall back to zh/en name parts when a term has no explicit entry in TERM_ALIASES.
-        if term_id in TERM_ALIASES:
-            raw_aliases = list(TERM_ALIASES[term_id])
-        else:
-            raw_aliases = [z.strip() for z in re.split(r"[与、/（）()]", zh_name) if len(z.strip()) >= 2]
-            raw_aliases += [e.strip() for e in re.split(r"[/&(),：:]+", en_name) if len(e.strip()) >= 4 and e.isascii()]
-        compiled_cache[term_id] = [compile_alias_pattern(a) for a in raw_aliases]
-    return any(pat.search(haystack) for pat in compiled_cache[term_id])
+def get_term_aliases(term_id: str, en_name: str, zh_name: str) -> list[str]:
+    # Use curated high-precision aliases to avoid noisy generic stems (e.g. "程序化", "风格", "校准").
+    # Only fall back to zh/en name parts when a term has no explicit entry in TERM_ALIASES.
+    if term_id in TERM_ALIASES:
+        raw_aliases = list(TERM_ALIASES[term_id])
+    else:
+        raw_aliases = [z.strip() for z in re.split(r"[与、/（）()]", zh_name) if len(z.strip()) >= 2]
+        raw_aliases += [e.strip() for e in re.split(r"[/&(),：:]+", en_name) if len(e.strip()) >= 4 and e.isascii()]
+    deduped = list(dict.fromkeys(a for a in raw_aliases if a))
+    deduped.sort(key=lambda a: (-len(a), a.lower(), a))
+    return deduped
+
+
+def compile_term_pattern(term_id: str, en_name: str, zh_name: str) -> re.Pattern[str]:
+    aliases = get_term_aliases(term_id, en_name, zh_name)
+    return re.compile("|".join(compile_alias_source(a) for a in aliases), re.I)
+
+
+def utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def build_utf16_offset_map(text: str) -> list[int] | None:
+    """Return code-point -> UTF-16 code-unit offset map if non-BMP chars exist."""
+    if not any(ord(c) > 0xFFFF for c in text):
+        return None
+    offsets = [0] * (len(text) + 1)
+    u16 = 0
+    for i, ch in enumerate(text):
+        u16 += 2 if ord(ch) > 0xFFFF else 1
+        offsets[i + 1] = u16
+    return offsets
+
+
+def match_prompt_row(
+    body: str,
+    meta: str,
+    warzone_id: str,
+    compiled_terms: list[tuple[str, re.Pattern[str]]],
+    term_domain: dict[str, str],
+) -> tuple[list[list[int | str]], list[str]]:
+    """Single-pass span and termId extraction for one warzone row or option.
+
+    Overlaps are resolved deterministically: longest span first, earliest start,
+    matching warzone domain, then deterministic termId order. Returned spans are
+    compact UTF-16 [start, end, termId] triples sorted by start.
+    """
+    candidates: list[tuple[int, int, str]] = []
+    matched_ids: set[str] = set()
+    body_len = len(body)
+
+    for term_id, pat in compiled_terms:
+        for m in pat.finditer(body):
+            start, end = m.span()
+            if 0 <= start < end <= body_len:
+                matched_ids.add(term_id)
+                candidates.append((start, end, term_id))
+
+    if meta:
+        for term_id, pat in compiled_terms:
+            if term_id not in matched_ids and pat.search(meta):
+                matched_ids.add(term_id)
+
+    candidates.sort(
+        key=lambda c: (-(c[1] - c[0]), c[0], term_domain[c[2]] != warzone_id, c[2])
+    )
+    accepted: list[tuple[int, int, str]] = []
+    for start, end, term_id in candidates:
+        if any(not (end <= a_start or start >= a_end) for a_start, a_end, _ in accepted):
+            continue
+        accepted.append((start, end, term_id))
+
+    accepted.sort(key=lambda c: (c[0], c[1], c[2]))
+    u16_offsets = build_utf16_offset_map(body)
+    if u16_offsets is not None:
+        spans: list[list[int | str]] = [
+            [u16_offsets[s], u16_offsets[e], tid] for s, e, tid in accepted
+        ]
+    else:
+        spans = [[s, e, tid] for s, e, tid in accepted]
+
+    return spans, sorted(matched_ids)
 
 
 def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dict[str, Any]]]:
@@ -504,54 +574,79 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
     for wz in raw_warzones:
         sec2_map[wz["id"]] = parse_guide_section2_links(root / wz["file"])
 
-    # Pre-flatten all prompt lines for reverse-linking
-    flat_prompts: list[dict[str, Any]] = []
-    warzones_summary: list[dict[str, Any]] = []
+    # Compile one longest-first alternation regex per term (82 patterns total)
+    compiled_terms = [
+        (e["id"], compile_term_pattern(e["id"], e["enName"], e["zhName"]))
+        for e in glossary_entries
+    ]
+    term_domain = {e["id"]: e["domain"] for e in glossary_entries}
+
+    # Single pass over all warzone rows/options for both spans and termIds
+    terms_with_prompt_usage: set[str] = set()
+    warzones_full: list[dict[str, Any]] = []
     for wz in raw_warzones:
-        base_count = len(wz["base"])
-        option_count = 0
+        base_rows: list[dict[str, Any]] = []
         for row in wz["base"]:
-            flat_prompts.append(
+            spans, term_ids = match_prompt_row(
+                row["body"],
+                row["note"],
+                wz["id"],
+                compiled_terms,
+                term_domain,
+            )
+            terms_with_prompt_usage.update(term_ids)
+            base_rows.append(
                 {
-                    "warzoneId": wz["id"],
-                    "warzoneLabel": wz["label"],
-                    "kind": "base",
                     "note": row["note"],
                     "body": row["body"],
-                    "haystack": f"{row['note']} {row['body']}",
+                    "spans": spans,
+                    "termIds": term_ids,
                 }
             )
+        groups_full: list[dict[str, Any]] = []
         for g in wz["groups"]:
+            options_full: list[dict[str, Any]] = []
             for opt in g["options"]:
-                option_count += 1
-                flat_prompts.append(
+                meta = f"{g['label']} {opt['title']} {opt['note']}"
+                spans, term_ids = match_prompt_row(
+                    opt["body"],
+                    meta,
+                    wz["id"],
+                    compiled_terms,
+                    term_domain,
+                )
+                terms_with_prompt_usage.update(term_ids)
+                options_full.append(
                     {
-                        "warzoneId": wz["id"],
-                        "warzoneLabel": wz["label"],
-                        "kind": "option",
-                        "groupTitle": g["label"],
-                        "optionTitle": opt["title"],
+                        "id": opt["id"],
+                        "title": opt["title"],
                         "note": opt["note"],
                         "body": opt["body"],
-                        "haystack": f"{g['label']} {opt['title']} {opt['note']} {opt['body']}",
+                        "spans": spans,
+                        "termIds": term_ids,
                     }
                 )
-        warzones_summary.append(
+            groups_full.append(
+                {
+                    "id": g["id"],
+                    "label": g["label"],
+                    "options": options_full,
+                }
+            )
+        warzones_full.append(
             {
                 "id": wz["id"],
                 "label": wz["label"],
                 "file": wz["file"],
-                "baseCount": base_count,
-                "optionCount": option_count,
+                "placeholder": wz["placeholder"],
+                "placeholderLabel": wz["placeholderLabel"],
+                "base": base_rows,
+                "groups": groups_full,
             }
         )
 
-    compiled_cache: dict[str, list[re.Pattern[str]]] = {}
     domain_counts: dict[str, int] = {}
     terms: list[dict[str, Any]] = []
-    prompts_by_sort_key: dict[tuple[str, str, str, str, str], dict[str, str]] = {}
-    term_prompt_keys: list[list[tuple[str, str, str, str, str]]] = []
-
     for e in glossary_entries:
         sec = learn_sections.get(e["learnAnchor"])
         if sec is None:
@@ -563,36 +658,6 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
             for wz in raw_warzones
             if e["learnAnchor"] in sec2_map[wz["id"]]
         ]
-
-        matched_keys: list[tuple[str, str, str, str, str]] = []
-        seen_keys: set[tuple[str, str, str, str, str]] = set()
-        for pr in flat_prompts:
-            if match_term_aliases(e["id"], e["enName"], e["zhName"], pr["haystack"], compiled_cache):
-                group_title = pr.get("groupTitle", "")
-                option_title = pr.get("optionTitle", "")
-                sort_key = (
-                    pr["warzoneId"],
-                    pr["kind"],
-                    group_title,
-                    option_title or pr["note"],
-                    pr["body"],
-                )
-                if sort_key not in prompts_by_sort_key:
-                    item: dict[str, str] = {
-                        "warzoneId": pr["warzoneId"],
-                        "warzoneLabel": pr["warzoneLabel"],
-                        "kind": pr["kind"],
-                        "note": pr["note"],
-                        "body": pr["body"],
-                    }
-                    if group_title:
-                        item["groupTitle"] = group_title
-                    if option_title:
-                        item["optionTitle"] = option_title
-                    prompts_by_sort_key[sort_key] = item
-                if sort_key not in seen_keys:
-                    seen_keys.add(sort_key)
-                    matched_keys.append(sort_key)
 
         term: dict[str, Any] = {
             "id": e["id"],
@@ -618,19 +683,11 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
             term["deepDive"] = sec["deepDive"]
         term["prerequisites"] = prereqs
         term["guideWarzones"] = guide_warzones
-        term["promptUsageIds"] = []
         if e["referenceAnchor"]:
             term["referenceAnchor"] = e["referenceAnchor"]
 
         terms.append(term)
-        term_prompt_keys.append(matched_keys)
         domain_counts[e["domain"]] = domain_counts.get(e["domain"], 0) + 1
-
-    sorted_prompt_keys = sorted(prompts_by_sort_key.keys())
-    prompts = [prompts_by_sort_key[k] for k in sorted_prompt_keys]
-    key_to_idx = {k: i for i, k in enumerate(sorted_prompt_keys)}
-    for term, matched_keys in zip(terms, term_prompt_keys):
-        term["promptUsageIds"] = sorted(key_to_idx[k] for k in matched_keys)
 
     domains = [
         {"id": did, "label": dlabel, "count": domain_counts.get(did, 0)}
@@ -645,7 +702,7 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
         "withHowToUse": sum(1 for t in terms if t.get("howToUse")),
         "withDeepDive": sum(1 for t in terms if t.get("deepDive")),
         "withReference": sum(1 for t in terms if t.get("referenceAnchor")),
-        "withPromptUsage": sum(1 for t in terms if len(t["promptUsageIds"]) > 0),
+        "withPromptUsage": sum(1 for t in terms if t["id"] in terms_with_prompt_usage),
     }
 
     ir: dict[str, Any] = {
@@ -654,9 +711,8 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
         "stats": stats,
         "domains": domains,
         "references": references,
-        "prompts": prompts,
         "terms": terms,
-        "warzones": warzones_summary,
+        "warzones": warzones_full,
     }
     return ir, source_files, raw_warzones
 
@@ -670,7 +726,6 @@ def validate_ir(
     errors: list[str] = []
     terms = ir["terms"]
     refs = ir["references"]
-    prompts = ir.get("prompts", [])
 
     if len(terms) < 82:
         errors.append(f"Expected >= 82 terms, got {len(terms)}")
@@ -680,6 +735,11 @@ def validate_ir(
         dups = sorted({x for x in ids if ids.count(x) > 1})
         errors.append(f"Duplicate term ids found: {dups}")
 
+    wz_ids = [w["id"] for w in ir["warzones"]]
+    if len(wz_ids) != len(set(wz_ids)):
+        dups = sorted({x for x in wz_ids if wz_ids.count(x) > 1})
+        errors.append(f"Duplicate warzone ids found: {dups}")
+
     unique_anchors = {t["learnSource"]["anchor"] for t in terms}
     if len(unique_anchors) < 81:
         errors.append(f"Expected >= 81 unique learn anchors, got {len(unique_anchors)}")
@@ -688,7 +748,6 @@ def validate_ir(
         errors.append("Missing disambiguated qa-state-feedback term pointing to #state-feedback")
 
     valid_ids = set(ids)
-    prompt_count = len(prompts)
     for t in terms:
         if not t["symptom"].strip():
             errors.append(f"Term '{t['id']}' has empty symptom")
@@ -702,13 +761,11 @@ def validate_ir(
         for pre in t["prerequisites"]:
             if pre not in valid_ids:
                 errors.append(f"Term '{t['id']}' has unknown prerequisite id '{pre}'")
-        for pid in t["promptUsageIds"]:
-            if not isinstance(pid, int) or pid < 0 or pid >= prompt_count:
-                errors.append(f"Term '{t['id']}' has out-of-range promptUsageId '{pid}' (prompts={prompt_count})")
 
     # Verify strict parity with scripts/sync_picker.py
     expected_wz = raw_warzones if raw_warzones is not None else sync_picker.build_warzones(root)
     actual_map = {w["id"]: w for w in ir["warzones"]}
+    used_term_ids: set[str] = set()
     for ew in expected_wz:
         aw = actual_map.get(ew["id"])
         exp_base = len(ew["base"])
@@ -718,11 +775,121 @@ def validate_ir(
         if not aw:
             errors.append(f"Warzone '{ew['id']}' missing from kb-ir.json")
             continue
-        if aw["baseCount"] != exp_base or aw["optionCount"] != exp_opt:
+        for field in ("placeholder", "placeholderLabel"):
+            val = aw.get(field)
+            if not isinstance(val, str) or not val.strip():
+                errors.append(f"Warzone '{ew['id']}' has empty or invalid '{field}'")
+        base_rows = aw.get("base")
+        groups = aw.get("groups")
+        if not isinstance(base_rows, list) or len(base_rows) == 0:
+            errors.append(f"Warzone '{ew['id']}' has empty or invalid 'base'")
+            base_rows = []
+        if not isinstance(groups, list) or len(groups) == 0:
+            errors.append(f"Warzone '{ew['id']}' has empty or invalid 'groups'")
+            groups = []
+        act_opt = sum(len(g.get("options", [])) for g in groups if isinstance(g, dict) and isinstance(g.get("options"), list))
+        if len(base_rows) != exp_base or act_opt != exp_opt:
             errors.append(
-                f"Warzone '{ew['id']}' count mismatch: ir=({aw['baseCount']},{aw['optionCount']}) "
+                f"Warzone '{ew['id']}' count mismatch: ir=({len(base_rows)},{act_opt}) "
                 f"vs sync_picker=({exp_base},{exp_opt})"
             )
+
+        def check_spans_and_term_ids(label: str, body: str, spans: Any, term_ids: Any) -> None:
+            if not isinstance(body, str):
+                errors.append(f"{label} has invalid body")
+                return
+            term_id_set: set[str] = set()
+            if not isinstance(term_ids, list):
+                errors.append(f"{label} has invalid termIds")
+            else:
+                for tid in term_ids:
+                    if not isinstance(tid, str) or tid not in valid_ids:
+                        errors.append(f"{label} termIds references unknown termId '{tid}'")
+                    elif tid in term_id_set:
+                        errors.append(f"{label} has duplicate termId '{tid}'")
+                    else:
+                        term_id_set.add(tid)
+                        used_term_ids.add(tid)
+            if not isinstance(spans, list):
+                errors.append(f"{label} has invalid spans")
+            else:
+                body_u16_len = utf16_len(body)
+                prev_end = -1
+                for si, sp in enumerate(spans):
+                    if not isinstance(sp, list) or len(sp) != 3:
+                        errors.append(f"{label} span[{si}] is not a 3-element tuple")
+                        continue
+                    s, e, tid = sp
+                    if (
+                        not isinstance(s, int)
+                        or isinstance(s, bool)
+                        or not isinstance(e, int)
+                        or isinstance(e, bool)
+                        or not (0 <= s < e <= body_u16_len)
+                    ):
+                        errors.append(f"{label} span[{si}] out of bounds: ({s}, {e}) for utf16_len={body_u16_len}")
+                    elif s < prev_end:
+                        errors.append(f"{label} span[{si}] overlaps or is unsorted: start={s} < prev_end={prev_end}")
+                    else:
+                        prev_end = e
+                    if not isinstance(tid, str) or tid not in valid_ids:
+                        errors.append(f"{label} span[{si}] references unknown termId '{tid}'")
+                    elif tid not in term_id_set:
+                        errors.append(f"{label} span[{si}] termId '{tid}' missing from row termIds")
+
+        for ri, row in enumerate(base_rows):
+            rlabel = f"Warzone '{ew['id']}' base[{ri}]"
+            if not isinstance(row, dict):
+                errors.append(f"{rlabel} is not an object")
+                continue
+            if ri < len(ew["base"]):
+                erow = ew["base"][ri]
+                if row.get("body") != erow["body"] or row.get("note") != erow["note"]:
+                    errors.append(f"{rlabel} text differs from sync_picker")
+            check_spans_and_term_ids(
+                rlabel,
+                row.get("body"),
+                row.get("spans"),
+                row.get("termIds"),
+            )
+        for gi, g in enumerate(groups):
+            glabel = f"Warzone '{ew['id']}' groups[{gi}]"
+            if not isinstance(g, dict):
+                errors.append(f"{glabel} is not an object")
+                continue
+            eg = ew["groups"][gi] if gi < len(ew["groups"]) else None
+            if eg is not None and (g.get("id") != eg["id"] or g.get("label") != eg["label"]):
+                errors.append(f"{glabel} header differs from sync_picker")
+            opts = g.get("options")
+            if not isinstance(opts, list) or len(opts) == 0:
+                errors.append(f"{glabel} has empty or invalid 'options'")
+                continue
+            for oi, opt in enumerate(opts):
+                olabel = f"{glabel}.options[{oi}]"
+                if not isinstance(opt, dict):
+                    errors.append(f"{olabel} is not an object")
+                    continue
+                if eg is not None and oi < len(eg["options"]):
+                    eopt = eg["options"][oi]
+                    if (
+                        opt.get("id") != eopt["id"]
+                        or opt.get("title") != eopt["title"]
+                        or opt.get("note") != eopt["note"]
+                        or opt.get("body") != eopt["body"]
+                    ):
+                        errors.append(f"{olabel} text differs from sync_picker")
+                check_spans_and_term_ids(
+                    olabel,
+                    opt.get("body"),
+                    opt.get("spans"),
+                    opt.get("termIds"),
+                )
+
+    exp_with_usage = sum(1 for tid in valid_ids if tid in used_term_ids)
+    if ir["stats"].get("withPromptUsage") != exp_with_usage:
+        errors.append(
+            f"stats.withPromptUsage mismatch: ir={ir['stats'].get('withPromptUsage')} vs actual={exp_with_usage}"
+        )
 
     # Sanity-check non-empty key domain phrases from source term/prompt bodies
     # Note: "死黑塑料盒" only exists in learn/02 H1 lesson title and 00-从这里开始.md,

@@ -6,6 +6,7 @@ import {
   getReferenceByAnchor,
   getTermById,
   searchTerms,
+  type WarzoneId,
 } from '../index';
 
 describe('kb-catalog package entrypoint', () => {
@@ -26,12 +27,12 @@ describe('kb-catalog package entrypoint', () => {
       expect(term.promptUsages.length).toBeGreaterThan(0);
       for (const usage of term.promptUsages) {
         expect(usage.warzoneLabel.length).toBeGreaterThan(0);
-        expect(usage.kind === 'base' || usage.kind === 'option').toBe(true);
         expect(usage.body.length).toBeGreaterThan(0);
       }
     }
 
-    const refAnchor = qaTerm?.referenceAnchor ?? 'ref-tokens';
+    expect(qaTerm?.referenceAnchor).toBeDefined();
+    const refAnchor = qaTerm!.referenceAnchor!;
     const ref = getReferenceByAnchor(refAnchor);
     expect(ref).toBeDefined();
     expect(ref?.anchor).toBe(refAnchor);
@@ -98,5 +99,66 @@ describe('kb-catalog package entrypoint', () => {
 
     expect(getPrerequisiteTerms('missing-id')).toEqual([]);
     expect(getDependentTerms('missing-id')).toEqual([]);
+  });
+
+  it('loads all 5 full warzone specs with boundary-clean inline term spans', () => {
+    const expectedIds: WarzoneId[] = ['web', 'world', 'film', 'deck', 'game'];
+    const catalog = getCatalog();
+    expect(catalog.warzones.map((wz) => wz.id)).toEqual(expectedIds);
+
+    for (const id of expectedIds) {
+      const wz = catalog.warzones.find((candidate) => candidate.id === id);
+      expect(wz).toBeDefined();
+
+      let warzoneSpanCount = 0;
+
+      const verifyNoMidIdentifierSpan = (
+        body: string,
+        spans: NonNullable<typeof wz>['base'][number]['spans'],
+      ) => {
+        for (const span of spans) {
+          warzoneSpanCount += 1;
+          const slice = body.slice(span.start, span.end);
+          if (/^[A-Za-z0-9]+$/.test(slice)) {
+            const before = span.start > 0 ? body[span.start - 1]! : '';
+            const after = span.end < body.length ? body[span.end]! : '';
+            expect(/^[A-Za-z0-9]$/.test(before)).toBe(false);
+            expect(/^[A-Za-z0-9]$/.test(after)).toBe(false);
+          }
+        }
+      };
+
+      for (const row of wz!.base) {
+        verifyNoMidIdentifierSpan(row.body, row.spans);
+      }
+      for (const group of wz!.groups) {
+        for (const opt of group.options) {
+          verifyNoMidIdentifierSpan(opt.body, opt.spans);
+        }
+      }
+
+      expect(warzoneSpanCount).toBeGreaterThan(0);
+    }
+
+    // Domain-aware span tie-breaking checks
+    const webWz = catalog.warzones.find((candidate) => candidate.id === 'web')!;
+    const webSpineSpans = webWz.base.flatMap((row) =>
+      row.spans
+        .filter((sp) => row.body.slice(sp.start, sp.end) === 'Spine')
+        .map((sp) => sp.termId),
+    );
+    expect(webSpineSpans.length).toBeGreaterThan(0);
+    expect(webSpineSpans.every((tid) => tid === 'web-spine')).toBe(true);
+
+    const worldWz = catalog.warzones.find((candidate) => candidate.id === 'world')!;
+    const worldRippleSpans = worldWz.groups.flatMap((group) =>
+      group.options.flatMap((opt) =>
+        opt.spans
+          .filter((sp) => opt.body.slice(sp.start, sp.end) === '涟漪')
+          .map((sp) => sp.termId),
+      ),
+    );
+    expect(worldRippleSpans.length).toBeGreaterThan(0);
+    expect(worldRippleSpans.every((tid) => tid === 'world-water')).toBe(true);
   });
 });

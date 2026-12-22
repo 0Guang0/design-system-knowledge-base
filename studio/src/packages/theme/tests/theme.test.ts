@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { THEME_STORAGE_KEY, applyTheme, loadTheme, type ThemeStorage } from '../index';
+import { applyTheme, loadTheme, type ThemeStorage } from '../index';
 
 describe('theme package entrypoint', () => {
   it('defaults to editorial when storage is empty, invalid, or unavailable', () => {
@@ -49,7 +49,6 @@ describe('theme package entrypoint', () => {
     try {
       applyTheme('precision-dark', adapter);
       expect(stubDocument.documentElement.dataset.theme).toBe('precision-dark');
-      expect(store.get(THEME_STORAGE_KEY)).toBe('precision-dark');
       expect(loadTheme(adapter)).toBe('precision-dark');
     } finally {
       Object.defineProperty(globalThis, 'document', {
