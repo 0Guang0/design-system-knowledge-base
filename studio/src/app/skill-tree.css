@@ -740,7 +740,7 @@
 }
 
 .skill-tier-col.is-empty {
-  opacity: 0.65;
+  opacity: 0.78;
 }
 
 .skill-tier-header {
@@ -828,7 +828,7 @@
 }
 
 .skill-node.is-dimmed {
-  opacity: 0.38;
+  opacity: 0.58;
 }
 
 .skill-node.is-dimmed:hover {
@@ -908,6 +908,29 @@
   font-size: 11px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.skill-node-cue {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.skill-status-line {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .skill-node-detail-btn {

@@ -59,7 +59,7 @@ function getOrCreateSet(map: Map<string, Set<string>>, key: string): Set<string>
 function findDeterministicCycleEdge(
   remaining: ReadonlySet<string>,
   outgoing: ReadonlyMap<string, ReadonlySet<string>>,
-): SkillEdge | undefined {
+): SkillEdge {
   const sortedRemaining = Array.from(remaining).sort(compareIds);
   // 0 = unvisited, 1 = visiting (on stack), 2 = visited
   const state = new Map<string, number>();
@@ -81,10 +81,7 @@ function findDeterministicCycleEdge(
     state.set(start, 1);
 
     while (stack.length > 0) {
-      const frame = stack[stack.length - 1];
-      if (!frame) {
-        break;
-      }
+      const frame = stack[stack.length - 1]!;
 
       if (frame.nextIdx >= frame.neighbors.length) {
         state.set(frame.node, 2);
@@ -92,11 +89,8 @@ function findDeterministicCycleEdge(
         continue;
       }
 
-      const next = frame.neighbors[frame.nextIdx];
+      const next = frame.neighbors[frame.nextIdx]!;
       frame.nextIdx += 1;
-      if (next === undefined) {
-        continue;
-      }
 
       const nextState = state.get(next) ?? 0;
       if (nextState === 1) {
@@ -116,7 +110,7 @@ function findDeterministicCycleEdge(
     }
   }
 
-  return undefined;
+  throw new Error('Expected cycle in remaining subgraph');
 }
 
 interface Adjacency {
@@ -157,9 +151,9 @@ function collectTransitive(
   let head = 0;
 
   while (head < queue.length) {
-    const current = queue[head];
+    const current = queue[head]!;
     head += 1;
-    if (current === undefined || current === excludeId || visited.has(current)) {
+    if (current === excludeId || visited.has(current)) {
       continue;
     }
 
@@ -224,10 +218,6 @@ export function buildSkillGraph(terms: readonly TermRecord[]): SkillGraph {
   while (remaining.size > 0) {
     if (ready.length === 0) {
       const cycleEdge = findDeterministicCycleEdge(remaining, outgoing);
-      if (!cycleEdge) {
-        // Unreachable for a valid finite graph; guard against infinite loop.
-        break;
-      }
 
       outgoing.get(cycleEdge.from)?.delete(cycleEdge.to);
       incoming.get(cycleEdge.to)?.delete(cycleEdge.from);
@@ -235,17 +225,14 @@ export function buildSkillGraph(terms: readonly TermRecord[]): SkillGraph {
       activeInDegree.set(cycleEdge.to, nextDeg);
       brokenCycleEdges.push(cycleEdge);
 
-      if (nextDeg === 0 && remaining.has(cycleEdge.to)) {
+      if (nextDeg === 0) {
         ready.push(cycleEdge.to);
       }
       continue;
     }
 
     ready.sort(compareIds);
-    const current = ready.shift();
-    if (current === undefined || !remaining.has(current)) {
-      continue;
-    }
+    const current = ready.shift()!;
 
     remaining.delete(current);
     topoOrder.push(current);

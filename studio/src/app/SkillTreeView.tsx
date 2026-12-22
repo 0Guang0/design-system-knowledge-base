@@ -20,8 +20,18 @@ import {
   type SkillEdge,
   type SkillNode,
 } from '../packages/skill-graph';
-import { stripMarkdown } from './markdown';
 import { MASTERY_LABELS, MASTERY_SHORT_LABELS } from './masteryLabels';
+import {
+  ROLE_BADGE_LABELS,
+  buildTermWarzonesMap,
+  computeBezierPath,
+  filterSkillNodes,
+  getNodeRole,
+  getTierTitle,
+  parseDomainFilter,
+  parseWarzoneFilter,
+  resolveEffectiveFocusId,
+} from './skillTreeModel';
 import './skill-tree.css';
 
 export interface SkillTreeViewProps {
@@ -30,24 +40,14 @@ export interface SkillTreeViewProps {
   warzones: readonly WarzoneSpec[];
   masteryRecords: Readonly<Record<string, MasteryLevel>>;
   demoTermIds: ReadonlySet<string>;
+  termDisplayNames: ReadonlyMap<string, string>;
   onSelectTerm: (termId: string) => void;
 }
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-const TIER_TITLES: readonly string[] = [
-  '地基',
-  '核心',
-  '进阶',
-  '深化',
-  '高阶',
-];
-
-function getTierTitle(tier: number): string {
-  const label = TIER_TITLES[tier] ?? '扩展';
-  return `Tier ${tier} · ${label}`;
-}
+const EMPTY_ID_SET: ReadonlySet<string> = new Set();
 
 interface MeasuredEdge {
   key: string;
@@ -55,29 +55,29 @@ interface MeasuredEdge {
   role: 'default' | 'ancestor' | 'descendant' | 'dimmed';
 }
 
+const ARROW_MARKERS: readonly { role: MeasuredEdge['role']; size: number }[] = [
+  { role: 'default', size: 6 },
+  { role: 'ancestor', size: 6 },
+  { role: 'descendant', size: 6 },
+  { role: 'dimmed', size: 5 },
+];
+
 interface CanvasSize {
   width: number;
   height: number;
 }
 
-function getMasteryLevel(
-  masteryRecords: Readonly<Record<string, MasteryLevel>>,
-  termId: string,
-): MasteryLevel {
-  return masteryRecords[termId] ?? 'unseen';
-}
-
 function sortIdsByTierThenName(
   ids: Iterable<string>,
   nodeMap: ReadonlyMap<string, SkillNode>,
-  termNameById: ReadonlyMap<string, string>,
+  termDisplayNames: ReadonlyMap<string, string>,
 ): string[] {
   return Array.from(ids).sort((a, b) => {
     const tierA = nodeMap.get(a)?.tier ?? 0;
     const tierB = nodeMap.get(b)?.tier ?? 0;
     if (tierA !== tierB) return tierA - tierB;
-    const nameA = termNameById.get(a) ?? a;
-    const nameB = termNameById.get(b) ?? b;
+    const nameA = termDisplayNames.get(a) ?? a;
+    const nameB = termDisplayNames.get(b) ?? b;
     return nameA.localeCompare(nameB, 'zh-Hans-CN');
   });
 }
@@ -88,45 +88,72 @@ export function SkillTreeView({
   warzones,
   masteryRecords,
   demoTermIds,
+  termDisplayNames,
   onSelectTerm,
 }: SkillTreeViewProps) {
   const [selectedDomain, setSelectedDomain] = useState<DomainId | 'all'>('all');
   const [selectedWarzone, setSelectedWarzone] = useState<WarzoneId | 'all'>('all');
   const [connectedOnly, setConnectedOnly] = useState(true);
-  const [focusedTermId, setFocusedTermId] = useState<string | null>(null);
+  const [focusState, setFocusState] = useState<{
+    termId: string;
+    shouldScroll: boolean;
+  } | null>(null);
   const [measuredEdges, setMeasuredEdges] = useState<MeasuredEdge[]>([]);
   const [canvasSize, setCanvasSize] = useState<CanvasSize>({ width: 0, height: 0 });
+  const [statusNotice, setStatusNotice] = useState<string>('');
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const nodeRefs = useRef<Map<string, HTMLElement>>(new Map());
   const nodeRefCallbacks = useRef<Map<string, (el: HTMLElement | null) => void>>(
     new Map(),
   );
-  const pendingScrollIdRef = useRef<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const noticeSeqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      noticeSeqRef.current += 1;
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const clearNotice = useCallback(() => {
+    noticeSeqRef.current += 1;
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setStatusNotice((prev) => (prev ? '' : prev));
+  }, []);
+
+  const showTransientNotice = useCallback((message: string, durationMs = 3200) => {
+    const seq = ++noticeSeqRef.current;
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setStatusNotice(message);
+    noticeTimerRef.current = window.setTimeout(() => {
+      if (noticeSeqRef.current !== seq) return;
+      noticeTimerRef.current = null;
+      setStatusNotice('');
+    }, durationMs);
+  }, []);
 
   const graph = useMemo(() => buildSkillGraph(terms), [terms]);
 
-  const { termById, termNameById } = useMemo(() => {
+  const termById = useMemo(() => {
     const byId = new Map<string, TermRecord>();
-    const nameById = new Map<string, string>();
     for (const term of terms) {
       byId.set(term.id, term);
-      nameById.set(term.id, stripMarkdown(term.zhName));
     }
-    return { termById: byId, termNameById: nameById };
+    return byId;
   }, [terms]);
 
-  const warzonesByTermId = useMemo(() => {
-    const map = new Map<string, Set<WarzoneId>>();
-    for (const term of terms) {
-      const set = new Set<WarzoneId>(term.guideWarzones);
-      for (const usage of term.promptUsages) {
-        set.add(usage.warzoneId);
-      }
-      map.set(term.id, set);
-    }
-    return map;
-  }, [terms]);
+  const warzonesByTermId = useMemo(() => buildTermWarzonesMap(terms), [terms]);
 
   const { masteredIds, understoodIds, unseenCount } = useMemo(() => {
     const mastered = new Set<string>();
@@ -134,7 +161,7 @@ export function SkillTreeView({
     let unseen = 0;
 
     for (const term of terms) {
-      const level = getMasteryLevel(masteryRecords, term.id);
+      const level = masteryRecords[term.id] ?? 'unseen';
       if (level === 'practiced') {
         mastered.add(term.id);
       } else if (level === 'understood') {
@@ -156,73 +183,30 @@ export function SkillTreeView({
     [graph, masteredIds, understoodIds],
   );
 
-  const matchesFilter = useCallback(
-    (term: TermRecord): boolean => {
-      if (selectedDomain !== 'all' && term.domain !== selectedDomain) {
-        return false;
-      }
-      if (selectedWarzone !== 'all') {
-        const ws = warzonesByTermId.get(term.id);
-        if (!ws || !ws.has(selectedWarzone)) {
-          return false;
-        }
-      }
-      return true;
-    },
-    [selectedDomain, selectedWarzone, warzonesByTermId],
+  const {
+    connectedTierColumns,
+    visibleConnectedIds,
+    standaloneNodes,
+    visibleStandaloneIds,
+  } = useMemo(
+    () =>
+      filterSkillNodes(
+        graph,
+        termById,
+        warzonesByTermId,
+        termDisplayNames,
+        selectedDomain,
+        selectedWarzone,
+      ),
+    [
+      graph,
+      termById,
+      warzonesByTermId,
+      termDisplayNames,
+      selectedDomain,
+      selectedWarzone,
+    ],
   );
-
-  const { connectedTierColumns, visibleConnectedIds, standaloneNodes } = useMemo(() => {
-    const tierCount = graph.tiers.length;
-    const columns: Array<{ tier: number; totalInTier: number; nodes: SkillNode[] }> = [];
-    const visibleIds = new Set<string>();
-    const standalone: SkillNode[] = [];
-
-    for (let tier = 0; tier < tierCount; tier += 1) {
-      const tierIds = graph.tiers[tier] ?? [];
-      let totalConnectedInTier = 0;
-      const filteredNodes: SkillNode[] = [];
-
-      for (const id of tierIds) {
-        const node = graph.nodeMap.get(id);
-        const term = termById.get(id);
-        if (!node || !term) continue;
-
-        if (node.isStandalone) {
-          if (matchesFilter(term)) {
-            standalone.push(node);
-          }
-          continue;
-        }
-
-        totalConnectedInTier += 1;
-        if (matchesFilter(term)) {
-          filteredNodes.push(node);
-          visibleIds.add(id);
-        }
-      }
-
-      if (totalConnectedInTier > 0) {
-        columns.push({
-          tier,
-          totalInTier: totalConnectedInTier,
-          nodes: filteredNodes,
-        });
-      }
-    }
-
-    standalone.sort((a, b) => {
-      const nameA = termNameById.get(a.termId) ?? a.termId;
-      const nameB = termNameById.get(b.termId) ?? b.termId;
-      return nameA.localeCompare(nameB, 'zh-Hans-CN');
-    });
-
-    return {
-      connectedTierColumns: columns,
-      visibleConnectedIds: visibleIds,
-      standaloneNodes: standalone,
-    };
-  }, [graph, termById, termNameById, matchesFilter]);
 
   const visibleEdges = useMemo<SkillEdge[]>(
     () =>
@@ -233,8 +217,15 @@ export function SkillTreeView({
     [graph.edges, visibleConnectedIds],
   );
 
-  const activeFocusedId =
-    focusedTermId && termById.has(focusedTermId) ? focusedTermId : null;
+  const activeFocusedId = useMemo(
+    () =>
+      resolveEffectiveFocusId(
+        focusState?.termId ?? null,
+        visibleConnectedIds,
+        connectedOnly ? EMPTY_ID_SET : visibleStandaloneIds,
+      ),
+    [focusState, visibleConnectedIds, visibleStandaloneIds, connectedOnly],
+  );
 
   const learningChain = useMemo(
     () => (activeFocusedId ? getLearningChain(graph, activeFocusedId) : null),
@@ -243,21 +234,24 @@ export function SkillTreeView({
 
   const focusedTerm = activeFocusedId ? termById.get(activeFocusedId) ?? null : null;
   const focusedNode = activeFocusedId ? graph.nodeMap.get(activeFocusedId) ?? null : null;
+  const focusedLevel: MasteryLevel = focusedTerm
+    ? (masteryRecords[focusedTerm.id] ?? 'unseen')
+    : 'unseen';
 
   const directPrereqList = useMemo(
     () =>
       learningChain
-        ? sortIdsByTierThenName(learningChain.directPrereqs, graph.nodeMap, termNameById)
+        ? sortIdsByTierThenName(learningChain.directPrereqs, graph.nodeMap, termDisplayNames)
         : [],
-    [learningChain, graph.nodeMap, termNameById],
+    [learningChain, graph.nodeMap, termDisplayNames],
   );
 
   const directDependentList = useMemo(
     () =>
       learningChain
-        ? sortIdsByTierThenName(learningChain.directDependents, graph.nodeMap, termNameById)
+        ? sortIdsByTierThenName(learningChain.directDependents, graph.nodeMap, termDisplayNames)
         : [],
-    [learningChain, graph.nodeMap, termNameById],
+    [learningChain, graph.nodeMap, termDisplayNames],
   );
 
   const hasActiveFilter = selectedDomain !== 'all' || selectedWarzone !== 'all';
@@ -300,14 +294,11 @@ export function SkillTreeView({
 
       const domainWillChange =
         selectedDomain !== 'all' && targetTerm.domain !== selectedDomain;
-      const warzoneWillChange = (() => {
-        if (selectedWarzone === 'all') return false;
-        const ws = warzonesByTermId.get(termId);
-        return !ws || !ws.has(selectedWarzone);
-      })();
+      const targetWarzones = warzonesByTermId.get(termId);
+      const warzoneWillChange =
+        selectedWarzone !== 'all' &&
+        (!targetWarzones || !targetWarzones.has(selectedWarzone));
       const scopeWillChange = targetNode.isStandalone && connectedOnly;
-      const filterChanged =
-        domainWillChange || warzoneWillChange || scopeWillChange;
 
       if (domainWillChange) {
         setSelectedDomain('all');
@@ -319,15 +310,12 @@ export function SkillTreeView({
         setConnectedOnly(false);
       }
 
-      if (shouldScroll) {
-        if (termId === activeFocusedId && !filterChanged) {
-          pendingScrollIdRef.current = null;
-          scrollNodeIntoView(termId);
-        } else {
-          pendingScrollIdRef.current = termId;
-        }
+      if (domainWillChange || warzoneWillChange || scopeWillChange) {
+        const displayName = termDisplayNames.get(termId) ?? targetTerm.zhName;
+        showTransientNotice(`已自动清除筛选以定位「${displayName}」`);
       }
-      setFocusedTermId(termId);
+
+      setFocusState({ termId, shouldScroll });
     },
     [
       termById,
@@ -336,8 +324,8 @@ export function SkillTreeView({
       selectedWarzone,
       warzonesByTermId,
       connectedOnly,
-      activeFocusedId,
-      scrollNodeIntoView,
+      termDisplayNames,
+      showTransientNotice,
     ],
   );
 
@@ -347,7 +335,7 @@ export function SkillTreeView({
         onSelectTerm(termId);
         return;
       }
-      setFocusedTermId(termId);
+      setFocusState({ termId, shouldScroll: false });
     },
     [activeFocusedId, onSelectTerm],
   );
@@ -355,7 +343,8 @@ export function SkillTreeView({
   const handleResetFilters = useCallback(() => {
     setSelectedDomain('all');
     setSelectedWarzone('all');
-  }, []);
+    clearNotice();
+  }, [clearNotice]);
 
   const measureConnectors = useCallback(() => {
     const canvas = canvasRef.current;
@@ -392,14 +381,7 @@ export function SkillTreeView({
       const x2 = toRect.left - canvasRect.left;
       const y2 = toRect.top + toRect.height / 2 - canvasRect.top;
 
-      let d: string;
-      if (x2 > x1 + 4) {
-        const dx = Math.max(32, (x2 - x1) * 0.5);
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-      } else {
-        const offset = Math.max(28, Math.abs(y2 - y1) * 0.25);
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + offset).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - offset).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-      }
+      const d = computeBezierPath(x1, y1, x2, y2);
 
       let role: MeasuredEdge['role'] = 'default';
       if (learningChain && activeFocusedId) {
@@ -464,50 +446,24 @@ export function SkillTreeView({
       if (observer) observer.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [measureConnectors, connectedOnly, selectedDomain, selectedWarzone, activeFocusedId]);
+  }, [measureConnectors]);
 
   useEffect(() => {
-    const targetId = pendingScrollIdRef.current;
-    if (!targetId) return;
-    pendingScrollIdRef.current = null;
-    scrollNodeIntoView(targetId);
-  }, [activeFocusedId, connectedOnly, selectedDomain, selectedWarzone, scrollNodeIntoView]);
-
-  const getNodeRole = (
-    termId: string,
-  ): 'none' | 'focused' | 'ancestor' | 'descendant' | 'dimmed' => {
-    if (!learningChain || !activeFocusedId) return 'none';
-    if (termId === activeFocusedId) return 'focused';
-    if (learningChain.ancestors.has(termId)) return 'ancestor';
-    if (learningChain.descendants.has(termId)) return 'descendant';
-    return 'dimmed';
-  };
-
-  const renderNodeRoleLabel = (
-    role: 'none' | 'focused' | 'ancestor' | 'descendant' | 'dimmed',
-  ) => {
-    if (role === 'focused') {
-      return <span className="skill-role-badge is-focused">当前聚焦</span>;
-    }
-    if (role === 'ancestor') {
-      return <span className="skill-role-badge is-ancestor">前置脉络</span>;
-    }
-    if (role === 'descendant') {
-      return <span className="skill-role-badge is-descendant">解锁脉络</span>;
-    }
-    return null;
-  };
+    if (!focusState?.shouldScroll) return;
+    scrollNodeIntoView(focusState.termId);
+  }, [focusState, scrollNodeIntoView]);
 
   const renderNodeCard = (node: SkillNode) => {
     const term = termById.get(node.termId);
     if (!term) return null;
 
-    const level = getMasteryLevel(masteryRecords, term.id);
+    const level = masteryRecords[term.id] ?? 'unseen';
     const hasDemo = demoTermIds.has(term.id);
-    const role = getNodeRole(term.id);
+    const role = getNodeRole(term.id, activeFocusedId, learningChain);
+    const roleLabel = ROLE_BADGE_LABELS[role];
     const isFocused = role === 'focused';
     const roleClass = role === 'none' ? '' : ` is-${role}`;
-    const displayName = termNameById.get(term.id) ?? stripMarkdown(term.zhName);
+    const displayName = termDisplayNames.get(term.id) ?? term.zhName;
 
     return (
       <div
@@ -531,12 +487,17 @@ export function SkillTreeView({
             </span>
             {hasDemo ? <span className="skill-sandbox-tag">沙盒</span> : null}
           </span>
-          {renderNodeRoleLabel(role)}
+          {roleLabel ? (
+            <span className={`skill-role-badge is-${role}`}>{roleLabel}</span>
+          ) : null}
           <span className="skill-node-title">{displayName}</span>
           <span className="skill-node-nickname">{term.nickname}</span>
           <span className="skill-node-counts">
             前置 {node.inDegree} · 解锁 {node.outDegree}
           </span>
+          {isFocused ? (
+            <span className="skill-node-cue">再次点击看详解</span>
+          ) : null}
         </button>
 
         <button
@@ -598,10 +559,9 @@ export function SkillTreeView({
               {recommendations.map((rec) => {
                 const term = termById.get(rec.termId);
                 if (!term) return null;
-                const level = getMasteryLevel(masteryRecords, term.id);
+                const level = masteryRecords[term.id] ?? 'unseen';
                 const isFocused = activeFocusedId === rec.termId;
-                const displayName =
-                  termNameById.get(term.id) ?? stripMarkdown(term.zhName);
+                const displayName = termDisplayNames.get(term.id) ?? term.zhName;
                 return (
                   <article
                     key={rec.termId}
@@ -610,6 +570,7 @@ export function SkillTreeView({
                     <button
                       type="button"
                       className="skill-rec-focus"
+                      aria-pressed={isFocused}
                       onClick={() => revealAndFocusTerm(rec.termId, true)}
                     >
                       <span className="skill-rec-badges">
@@ -660,7 +621,10 @@ export function SkillTreeView({
               <select
                 className="skill-select"
                 value={selectedDomain}
-                onChange={(e) => setSelectedDomain(e.target.value as DomainId | 'all')}
+                onChange={(e) => {
+                  setSelectedDomain(parseDomainFilter(e.target.value, domains));
+                  clearNotice();
+                }}
               >
                 <option value="all">全部领域</option>
                 {domains.map((domain) => (
@@ -676,7 +640,10 @@ export function SkillTreeView({
               <select
                 className="skill-select"
                 value={selectedWarzone}
-                onChange={(e) => setSelectedWarzone(e.target.value as WarzoneId | 'all')}
+                onChange={(e) => {
+                  setSelectedWarzone(parseWarzoneFilter(e.target.value, warzones));
+                  clearNotice();
+                }}
               >
                 <option value="all">全部战区</option>
                 {warzones.map((warzone) => (
@@ -712,11 +679,22 @@ export function SkillTreeView({
           </div>
         </div>
 
+        {/* Concise live announcement line (scoped out of full inspector DOM) */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={statusNotice ? 'skill-status-line' : 'sr-only'}
+        >
+          {statusNotice ||
+            (focusedTerm && learningChain
+              ? `已聚焦「${termDisplayNames.get(focusedTerm.id) ?? focusedTerm.zhName}」，前置 ${learningChain.ancestors.size} 项，后续解锁 ${learningChain.descendants.size} 项。`
+              : '')}
+        </p>
+
         {/* 3. Focused Term Inspector Strip */}
         <section
           className={`skill-inspector${focusedTerm ? ' is-active' : ''}`}
           aria-label="当前聚焦节点检查器"
-          aria-live="polite"
         >
           {focusedTerm && focusedNode && learningChain ? (
             <>
@@ -729,28 +707,19 @@ export function SkillTreeView({
                     <span className="skill-inspector-domain">
                       {focusedTerm.domainLabel}
                     </span>
-                    <span
-                      className={`skill-mastery-pill is-${getMasteryLevel(
-                        masteryRecords,
-                        focusedTerm.id,
-                      )}`}
-                    >
+                    <span className={`skill-mastery-pill is-${focusedLevel}`}>
                       <span
-                        className={`mastery-dot is-${getMasteryLevel(
-                          masteryRecords,
-                          focusedTerm.id,
-                        )}`}
+                        className={`mastery-dot is-${focusedLevel}`}
                         aria-hidden="true"
                       />
-                      {MASTERY_LABELS[getMasteryLevel(masteryRecords, focusedTerm.id)]}
+                      {MASTERY_LABELS[focusedLevel]}
                     </span>
                     {demoTermIds.has(focusedTerm.id) ? (
                       <span className="skill-sandbox-tag">沙盒</span>
                     ) : null}
                   </div>
                   <h3 className="skill-inspector-title">
-                    {termNameById.get(focusedTerm.id) ??
-                      stripMarkdown(focusedTerm.zhName)}
+                    {termDisplayNames.get(focusedTerm.id) ?? focusedTerm.zhName}
                     <span className="skill-inspector-en">{focusedTerm.enName}</span>
                   </h3>
                   <p className="skill-inspector-sub">
@@ -771,7 +740,10 @@ export function SkillTreeView({
                   <button
                     type="button"
                     className="skill-btn-ghost"
-                    onClick={() => setFocusedTermId(null)}
+                    onClick={() => {
+                      setFocusState(null);
+                      clearNotice();
+                    }}
                   >
                     清除聚焦
                   </button>
@@ -786,7 +758,7 @@ export function SkillTreeView({
                       {directPrereqList.map((id) => {
                         const prereqTerm = termById.get(id);
                         if (!prereqTerm) return null;
-                        const level = getMasteryLevel(masteryRecords, id);
+                        const level = masteryRecords[id] ?? 'unseen';
                         return (
                           <button
                             key={id}
@@ -799,8 +771,7 @@ export function SkillTreeView({
                               aria-hidden="true"
                             />
                             <span>
-                              {termNameById.get(id) ??
-                                stripMarkdown(prereqTerm.zhName)}
+                              {termDisplayNames.get(id) ?? prereqTerm.zhName}
                             </span>
                           </button>
                         );
@@ -822,7 +793,7 @@ export function SkillTreeView({
                       {directDependentList.map((id) => {
                         const depTerm = termById.get(id);
                         if (!depTerm) return null;
-                        const level = getMasteryLevel(masteryRecords, id);
+                        const level = masteryRecords[id] ?? 'unseen';
                         return (
                           <button
                             key={id}
@@ -835,8 +806,7 @@ export function SkillTreeView({
                               aria-hidden="true"
                             />
                             <span>
-                              {termNameById.get(id) ??
-                                stripMarkdown(depTerm.zhName)}
+                              {termDisplayNames.get(id) ?? depTerm.zhName}
                             </span>
                           </button>
                         );
@@ -922,50 +892,23 @@ export function SkillTreeView({
                   aria-hidden="true"
                 >
                   <defs>
-                    <marker
-                      id="skill-arrow-default"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto"
-                    >
-                      <path d="M 0 1 L 7 4 L 0 7 z" className="skill-marker-default" />
-                    </marker>
-                    <marker
-                      id="skill-arrow-ancestor"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto"
-                    >
-                      <path d="M 0 1 L 7 4 L 0 7 z" className="skill-marker-ancestor" />
-                    </marker>
-                    <marker
-                      id="skill-arrow-descendant"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto"
-                    >
-                      <path d="M 0 1 L 7 4 L 0 7 z" className="skill-marker-descendant" />
-                    </marker>
-                    <marker
-                      id="skill-arrow-dimmed"
-                      viewBox="0 0 8 8"
-                      refX="7"
-                      refY="4"
-                      markerWidth="5"
-                      markerHeight="5"
-                      orient="auto"
-                    >
-                      <path d="M 0 1 L 7 4 L 0 7 z" className="skill-marker-dimmed" />
-                    </marker>
+                    {ARROW_MARKERS.map(({ role, size }) => (
+                      <marker
+                        key={role}
+                        id={`skill-arrow-${role}`}
+                        viewBox="0 0 8 8"
+                        refX="7"
+                        refY="4"
+                        markerWidth={size}
+                        markerHeight={size}
+                        orient="auto"
+                      >
+                        <path
+                          d="M 0 1 L 7 4 L 0 7 z"
+                          className={`skill-marker-${role}`}
+                        />
+                      </marker>
+                    ))}
                   </defs>
                   {measuredEdges.map((edge) => (
                     <path

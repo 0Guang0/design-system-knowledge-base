@@ -29,19 +29,19 @@ function makeTerm(id: string, prerequisites: string[] = []): TermRecord {
 }
 
 describe('skill-graph package entrypoint', () => {
-  it('builds a clean layered DAG from the real 82-term catalog', () => {
+  it('builds a clean layered DAG from the real catalog', () => {
     const terms = getCatalog().terms;
     const graph = buildSkillGraph(terms);
 
-    expect(graph.nodes.length).toBe(82);
-    expect(graph.nodeMap.size).toBe(82);
+    expect(graph.nodes.length).toBe(terms.length);
+    expect(graph.nodeMap.size).toBe(terms.length);
     expect(graph.brokenCycleEdges).toHaveLength(0);
-    expect(graph.connectedCount + graph.standaloneCount).toBe(82);
+    expect(graph.connectedCount + graph.standaloneCount).toBe(terms.length);
     expect(graph.tiers.length).toBe(graph.maxTier + 1);
 
     const flatTierIds = graph.tiers.flat();
-    expect(flatTierIds.length).toBe(82);
-    expect(new Set(flatTierIds).size).toBe(82);
+    expect(flatTierIds.length).toBe(terms.length);
+    expect(new Set(flatTierIds).size).toBe(terms.length);
 
     for (const edge of graph.edges) {
       const fromNode = graph.nodeMap.get(edge.from);
@@ -106,7 +106,8 @@ describe('skill-graph package entrypoint', () => {
   });
 
   it('recommends tier-0 foundations first, unlocks dependents when prereqs are understood, and excludes mastered terms', () => {
-    const graph = buildSkillGraph(getCatalog().terms);
+    const terms = getCatalog().terms;
+    const graph = buildSkillGraph(terms);
 
     const initial = getRecommendedNext(graph, new Set(), new Set());
     expect(initial.length).toBe(5);
@@ -127,7 +128,7 @@ describe('skill-graph package entrypoint', () => {
       understood.add(id);
     }
 
-    const afterUnderstood = getRecommendedNext(graph, new Set(), understood, 20);
+    const afterUnderstood = getRecommendedNext(graph, new Set(), understood, terms.length);
     const unlockedRec = afterUnderstood.find((r) => r.termId === dependentNode!.termId);
     expect(unlockedRec).toBeDefined();
     expect(unlockedRec!.reason).toBe('prereqs-met');
@@ -135,15 +136,14 @@ describe('skill-graph package entrypoint', () => {
 
     // Every un-understood recommendation comes before any understood recommendation
     const firstUnderstoodIdx = afterUnderstood.findIndex((r) => understood.has(r.termId));
-    if (firstUnderstoodIdx !== -1) {
-      for (let i = firstUnderstoodIdx; i < afterUnderstood.length; i += 1) {
-        expect(understood.has(afterUnderstood[i]!.termId)).toBe(true);
-      }
+    expect(firstUnderstoodIdx).toBeGreaterThan(-1);
+    for (let i = firstUnderstoodIdx; i < afterUnderstood.length; i += 1) {
+      expect(understood.has(afterUnderstood[i]!.termId)).toBe(true);
     }
 
     // Mastered terms are always excluded
     const mastered = new Set<string>([dependentNode!.termId, ...initial.map((r) => r.termId)]);
-    const afterMastered = getRecommendedNext(graph, mastered, understood, 82);
+    const afterMastered = getRecommendedNext(graph, mastered, understood, terms.length);
     for (const rec of afterMastered) {
       expect(mastered.has(rec.termId)).toBe(false);
     }
@@ -160,7 +160,7 @@ describe('skill-graph package entrypoint', () => {
     const graph = buildSkillGraph(cyclicTerms);
 
     expect(graph.nodes.length).toBe(4);
-    expect(graph.brokenCycleEdges.length).toBeGreaterThanOrEqual(1);
+    expect(graph.brokenCycleEdges).toHaveLength(1);
     expect(graph.connectedCount).toBe(3);
     expect(graph.standaloneCount).toBe(1);
     expect(graph.edges.length).toBe(2);
