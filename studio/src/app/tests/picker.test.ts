@@ -11,7 +11,14 @@ import {
   PromptPickerView,
   assemblePlainPrompt,
   buildPromptSegments,
+  createInitialPickerDraft,
 } from '../PromptPickerView';
+
+function buildTermDisplayNames(
+  terms: ReturnType<typeof getCatalog>['terms']
+): ReadonlyMap<string, string> {
+  return new Map(terms.map((t) => [t.id, stripMarkdown(t.zhName)]));
+}
 
 describe('buildPromptSegments', () => {
   it('keeps spans before and after a placeholder intact when topic is empty or filled', () => {
@@ -213,6 +220,9 @@ describe('PromptPickerView static render', () => {
           'zero-cls': 'practiced',
           'mobile-a11y': 'understood',
         },
+        termDisplayNames: buildTermDisplayNames(catalog.terms),
+        draft: createInitialPickerDraft(catalog.warzones),
+        onDraftChange: () => {},
         onSelectTerm: () => {},
       })
     );
@@ -221,38 +231,38 @@ describe('PromptPickerView static render', () => {
       expect(html).toContain(wz.label);
     }
 
-    const tabCount = (html.match(/role="tab"/g) ?? []).length;
-    expect(tabCount).toBe(5);
+    const tabs = html.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
+    expect(tabs).toHaveLength(5);
+    expect(tabs.filter((t) => t.includes('aria-selected="true"'))).toHaveLength(1);
 
-    expect(html).toContain('class="prompt-term-chip"');
-    expect(html).toContain('class="picker-ref-chip ');
-    expect(html).toContain('class="container"');
-    expect(html).toContain('class="mastery-dot is-');
+    // Inactive tabs must not expose dangling aria-controls pointers
+    const ariaControlsCount = (html.match(/aria-controls="/g) ?? []).length;
+    expect(ariaControlsCount).toBe(1);
+
     expect(html).toContain('role="status"');
     expect(html).toContain('保留 [中文说明] 标签');
     expect(html).toContain('一键复制发令卡');
     expect(html).toContain('重置本战区');
     expect(html).toContain('本卡涉及术语 · 点击查看四层详解');
-
-    // Inactive tabs must not expose dangling aria-controls pointers
-    const ariaControlsCount = (html.match(/aria-controls="/g) ?? []).length;
-    expect(ariaControlsCount).toBe(1);
+    expect(html).toContain('点击查看详解');
   });
 
-  it('renders an empty state wrapped in .container when warzones is empty', () => {
+  it('renders an empty state when warzones is empty', () => {
     const html = renderToStaticMarkup(
       createElement(PromptPickerView, {
         warzones: [],
         masteryRecords: {},
+        termDisplayNames: new Map(),
+        draft: createInitialPickerDraft([]),
+        onDraftChange: () => {},
         onSelectTerm: () => {},
       })
     );
 
-    expect(html).toContain('class="container"');
     expect(html).toContain('暂无可用战区发令卡数据。');
   });
 
-  it('strips raw markdown backticks from svg-canvas-preloader zhName', () => {
+  it('renders svg-canvas-preloader display name without literal backticks', () => {
     const term = getTermById('svg-canvas-preloader');
     expect(term).toBeDefined();
     if (!term) return;
@@ -280,12 +290,14 @@ describe('PromptPickerView static render', () => {
       createElement(PromptPickerView, {
         warzones: [syntheticWarzone],
         masteryRecords: {},
+        termDisplayNames: buildTermDisplayNames([term]),
+        draft: createInitialPickerDraft([syntheticWarzone]),
+        onDraftChange: () => {},
         onSelectTerm: () => {},
       })
     );
 
-    const stripped = stripMarkdown(term.zhName);
-    expect(html).toContain(stripped);
-    expect(html).not.toContain('`');
+    expect(html).toContain('SVG vs Canvas 2D、autoReset 剖析陷阱与预加载');
+    expect(html).not.toContain('`autoReset`');
   });
 });

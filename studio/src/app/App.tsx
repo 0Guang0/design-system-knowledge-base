@@ -20,41 +20,46 @@ import {
 } from '../packages/mastery';
 import { applyTheme, loadTheme, type ThemeMode } from '../packages/theme';
 import { stripMarkdown } from './markdown';
-import { PromptPickerView, type PickerDraft } from './PromptPickerView';
+import {
+  PromptPickerView,
+  createInitialPickerDraft,
+  type PickerDraft,
+} from './PromptPickerView';
 import { SearchHero, type MasteryFilter } from './SearchHero';
 import { SkillTreeView } from './SkillTreeView';
 import { TermCardGrid, type StrippedTermText } from './TermCardGrid';
 import { TermDrawer } from './TermDrawer';
 import { TopBar, type WorkspaceView } from './TopBar';
 
+const catalog = getCatalog();
+
 export function App() {
-  const catalog = useMemo(() => getCatalog(), []);
   const demoTermIds = useMemo(() => getDemoCoveredTermIds(), []);
   const registeredDemos = useMemo(() => listRegisteredDemos(), []);
   const validTermIds = useMemo(
     () => new Set(catalog.terms.map((t) => t.id)),
-    [catalog]
+    []
   );
-  const strippedTermText = useMemo(() => {
-    const map = new Map<string, StrippedTermText>();
+  const { strippedTermText, termDisplayNames } = useMemo(() => {
+    const textMap = new Map<string, StrippedTermText>();
+    const nameMap = new Map<string, string>();
     for (const term of catalog.terms) {
-      map.set(term.id, {
-        zhName: stripMarkdown(term.zhName),
+      const zhName = stripMarkdown(term.zhName);
+      textMap.set(term.id, {
+        zhName,
         symptom: stripMarkdown(term.symptom),
       });
+      nameMap.set(term.id, zhName);
     }
-    return map;
-  }, [catalog]);
+    return { strippedTermText: textMap, termDisplayNames: nameMap };
+  }, []);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const [activeView, setActiveView] = useState<WorkspaceView>('explore');
-  const [pickerDraft, setPickerDraft] = useState<PickerDraft>(() => ({
-    activeWarzoneId: catalog.warzones[0]?.id ?? '',
-    topicsByWarzone: {},
-    selectionsByWarzone: {},
-    includeNotes: false,
-  }));
+  const [pickerDraft, setPickerDraft] = useState<PickerDraft>(() =>
+    createInitialPickerDraft(catalog.warzones)
+  );
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [masteryRecords, setMasteryRecords] = useState<
     Record<string, MasteryLevel>
@@ -72,7 +77,7 @@ export function App() {
 
   const summary = useMemo(
     () => summarizeMastery(masteryRecords, catalog.terms.length, validTermIds),
-    [masteryRecords, catalog.terms.length, validTermIds]
+    [masteryRecords, validTermIds]
   );
 
   const allowedIds = useMemo(() => {
@@ -87,7 +92,7 @@ export function App() {
       }
     }
     return set;
-  }, [catalog.terms, masteryRecords, masteryFilter]);
+  }, [masteryRecords, masteryFilter]);
 
   const hits = useMemo(
     () =>
@@ -260,6 +265,7 @@ export function App() {
           <PromptPickerView
             warzones={catalog.warzones}
             masteryRecords={masteryRecords}
+            termDisplayNames={termDisplayNames}
             draft={pickerDraft}
             onDraftChange={setPickerDraft}
             onSelectTerm={handleOpenTerm}
@@ -271,6 +277,7 @@ export function App() {
             warzones={catalog.warzones}
             masteryRecords={masteryRecords}
             demoTermIds={demoTermIds}
+            termDisplayNames={termDisplayNames}
             onSelectTerm={handleOpenTerm}
           />
         )}

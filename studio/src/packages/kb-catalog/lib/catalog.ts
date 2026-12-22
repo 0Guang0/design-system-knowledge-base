@@ -579,11 +579,6 @@ for (const term of catalog.terms) {
   termsById.set(term.id, term);
 }
 
-const warzonesById = new Map<WarzoneId, WarzoneSpec>();
-for (const wz of catalog.warzones) {
-  warzonesById.set(wz.id, wz);
-}
-
 const dependentsById = new Map<string, TermRecord[]>();
 for (const term of catalog.terms) {
   for (const prereqId of term.prerequisites) {
@@ -605,10 +600,6 @@ export function getCatalog(): KBIR {
 
 export function getTermById(id: string): TermRecord | undefined {
   return termsById.get(id);
-}
-
-export function getWarzoneById(id: WarzoneId): WarzoneSpec | undefined {
-  return warzonesById.get(id);
 }
 
 export function getReferenceByAnchor(anchor: string): ReferenceExcerpt | undefined {

@@ -11,11 +11,11 @@ import {
 import {
   getTermById,
   type PromptTermSpan,
+  type WarzoneId,
   type WarzoneSpec,
 } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
 import { copyText } from './copy';
-import { stripMarkdown } from './markdown';
 import {
   MASTERY_LABELS,
   MASTERY_ORDER,
@@ -29,28 +29,69 @@ export type PromptSegment =
   | { kind: 'term'; text: string; termId: string };
 
 export interface PickerDraft {
-  activeWarzoneId: string;
-  topicsByWarzone: Record<string, string>;
-  selectionsByWarzone: Record<string, Record<string, string>>;
+  activeWarzoneId: WarzoneId | null;
+  topicsByWarzone: Partial<Record<WarzoneId, string>>;
+  selectionsByWarzone: Partial<Record<WarzoneId, Record<string, string>>>;
   includeNotes: boolean;
+}
+
+export function createInitialPickerDraft(
+  warzones: readonly WarzoneSpec[]
+): PickerDraft {
+  return {
+    activeWarzoneId: warzones[0]?.id ?? null,
+    topicsByWarzone: {},
+    selectionsByWarzone: {},
+    includeNotes: false,
+  };
 }
 
 export interface PromptPickerViewProps {
   warzones: readonly WarzoneSpec[];
   masteryRecords: Readonly<Record<string, MasteryLevel>>;
+  termDisplayNames: ReadonlyMap<string, string>;
   onSelectTerm: (termId: string) => void;
-  draft?: PickerDraft;
-  onDraftChange?: Dispatch<SetStateAction<PickerDraft>>;
+  draft: PickerDraft;
+  onDraftChange: Dispatch<SetStateAction<PickerDraft>>;
 }
 
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
+const COPY_STATUS_META: Record<
+  CopyStatus,
+  { buttonLabel: string; className: string; message: string }
+> = {
+  idle: {
+    buttonLabel: '一键复制发令卡',
+    className: 'sr-only',
+    message: '',
+  },
+  copied: {
+    buttonLabel: '已复制发令卡',
+    className: 'picker-copy-status picker-copy-status-ok',
+    message: '已复制完整发令卡到剪贴板，可直接粘贴给 AI。',
+  },
+  failed: {
+    buttonLabel: '一键复制发令卡',
+    className: 'picker-copy-status picker-copy-status-err',
+    message: '剪贴板写入失败，请检查浏览器权限或手动选中下方文本复制。',
+  },
+};
+
+interface AssembledRow {
+  key: string;
+  kind: 'base' | 'option';
+  badge: string;
+  note: string;
+  body: string;
+  spans: readonly PromptTermSpan[];
+  termIds: readonly string[];
+}
+
 interface RangeMarker {
   start: number;
   end: number;
-  segment:
-    | { kind: 'topic'; text: string; filled: boolean }
-    | { kind: 'term'; text: string; termId: string };
+  segment: Exclude<PromptSegment, { kind: 'text' }>;
 }
 
 function rangesOverlap(
@@ -194,33 +235,21 @@ export function assemblePlainPrompt(
   return lines.join('\n');
 }
 
-function masteryRank(level: MasteryLevel): number {
-  const idx = MASTERY_ORDER.indexOf(level);
-  return idx === -1 ? 0 : idx;
-}
-
 export function PromptPickerView({
   warzones,
   masteryRecords,
+  termDisplayNames,
   onSelectTerm,
   draft,
   onDraftChange,
 }: PromptPickerViewProps) {
   const uid = useId();
-  const [internalDraft, setInternalDraft] = useState<PickerDraft>(() => ({
-    activeWarzoneId: warzones[0]?.id ?? '',
-    topicsByWarzone: {},
-    selectionsByWarzone: {},
-    includeNotes: false,
-  }));
-  const currentDraft = draft ?? internalDraft;
-  const updateDraft = onDraftChange ?? setInternalDraft;
   const {
     activeWarzoneId,
     topicsByWarzone,
     selectionsByWarzone,
     includeNotes,
-  } = currentDraft;
+  } = draft;
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
 
   const copyTimerRef = useRef<number | null>(null);
@@ -242,30 +271,17 @@ export function PromptPickerView({
 
   const topic = activeWarzone ? (topicsByWarzone[activeWarzone.id] ?? '') : '';
 
-  const selectedOptionIds = useMemo<Record<string, string>>(() => {
-    if (!activeWarzone) return {};
+  const { selectedOptionIds, assembledRows } = useMemo(() => {
+    if (!activeWarzone) {
+      return {
+        selectedOptionIds: {} as Record<string, string>,
+        assembledRows: [] as AssembledRow[],
+      };
+    }
+
     const saved = selectionsByWarzone[activeWarzone.id] ?? {};
     const resolved: Record<string, string> = {};
-    for (const group of activeWarzone.groups) {
-      const opt = resolveGroupOption(group, saved);
-      if (opt) {
-        resolved[group.id] = opt.id;
-      }
-    }
-    return resolved;
-  }, [activeWarzone, selectionsByWarzone]);
-
-  const assembledRows = useMemo(() => {
-    if (!activeWarzone) return [];
-    const rows: Array<{
-      key: string;
-      kind: 'base' | 'option';
-      badge: string;
-      note: string;
-      body: string;
-      spans: readonly PromptTermSpan[];
-      termIds: readonly string[];
-    }> = [];
+    const rows: AssembledRow[] = [];
 
     activeWarzone.base.forEach((row, idx) => {
       rows.push({
@@ -279,9 +295,10 @@ export function PromptPickerView({
       });
     });
 
-    activeWarzone.groups.forEach((group) => {
-      const opt = resolveGroupOption(group, selectedOptionIds);
+    for (const group of activeWarzone.groups) {
+      const opt = resolveGroupOption(group, saved);
       if (opt) {
+        resolved[group.id] = opt.id;
         rows.push({
           key: `opt-${group.id}-${opt.id}`,
           kind: 'option',
@@ -292,19 +309,16 @@ export function PromptPickerView({
           termIds: opt.termIds,
         });
       }
-    });
+    }
 
-    return rows;
-  }, [activeWarzone, selectedOptionIds]);
+    return { selectedOptionIds: resolved, assembledRows: rows };
+  }, [activeWarzone, selectionsByWarzone]);
 
   const referencedTerms = useMemo(() => {
     const seen = new Set<string>();
     for (const row of assembledRows) {
       for (const id of row.termIds) {
         seen.add(id);
-      }
-      for (const span of row.spans) {
-        seen.add(span.termId);
       }
     }
 
@@ -320,20 +334,21 @@ export function PromptPickerView({
       if (!term) continue;
       items.push({
         id: term.id,
-        zhName: stripMarkdown(term.zhName),
+        zhName: termDisplayNames.get(term.id) ?? term.zhName,
         nickname: term.nickname,
         level: masteryRecords[term.id] ?? 'unseen',
       });
     }
 
     items.sort((a, b) => {
-      const diff = masteryRank(a.level) - masteryRank(b.level);
+      const diff =
+        MASTERY_ORDER.indexOf(a.level) - MASTERY_ORDER.indexOf(b.level);
       if (diff !== 0) return diff;
       return a.zhName.localeCompare(b.zhName, 'zh-Hans-CN');
     });
 
     return items;
-  }, [assembledRows, masteryRecords]);
+  }, [assembledRows, masteryRecords, termDisplayNames]);
 
   if (!activeWarzone) {
     return (
@@ -349,6 +364,9 @@ export function PromptPickerView({
     (item) => item.level === 'unseen'
   ).length;
 
+  const currentWarzone = activeWarzone;
+  const currentWarzoneId = currentWarzone.id;
+
   function clearCopyTimer() {
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
@@ -356,11 +374,15 @@ export function PromptPickerView({
     }
   }
 
-  function switchWarzone(id: string) {
-    updateDraft((prev) => ({ ...prev, activeWarzoneId: id }));
+  function resetCopyStatus() {
     copySeqRef.current += 1;
     clearCopyTimer();
     setCopyStatus('idle');
+  }
+
+  function switchWarzone(id: WarzoneId) {
+    onDraftChange((prev) => ({ ...prev, activeWarzoneId: id }));
+    resetCopyStatus();
   }
 
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
@@ -385,17 +407,15 @@ export function PromptPickerView({
     }
   }
 
-  const currentWarzoneId = activeWarzone.id;
-
   function handleTopicChange(value: string) {
-    updateDraft((prev) => ({
+    onDraftChange((prev) => ({
       ...prev,
       topicsByWarzone: { ...prev.topicsByWarzone, [currentWarzoneId]: value },
     }));
   }
 
   function handleSelectOption(groupId: string, optionId: string) {
-    updateDraft((prev) => ({
+    onDraftChange((prev) => ({
       ...prev,
       selectionsByWarzone: {
         ...prev.selectionsByWarzone,
@@ -408,7 +428,7 @@ export function PromptPickerView({
   }
 
   function handleResetWarzone() {
-    updateDraft((prev) => {
+    onDraftChange((prev) => {
       const nextTopics = { ...prev.topicsByWarzone };
       delete nextTopics[currentWarzoneId];
       const nextSelections = { ...prev.selectionsByWarzone };
@@ -419,17 +439,14 @@ export function PromptPickerView({
         selectionsByWarzone: nextSelections,
       };
     });
-    copySeqRef.current += 1;
-    clearCopyTimer();
-    setCopyStatus('idle');
+    resetCopyStatus();
   }
 
   async function handleCopy() {
-    if (!activeWarzone) return;
     const seq = ++copySeqRef.current;
     clearCopyTimer();
     const plainPrompt = assemblePlainPrompt(
-      activeWarzone,
+      currentWarzone,
       topic,
       selectedOptionIds,
       includeNotes
@@ -446,6 +463,8 @@ export function PromptPickerView({
       ok ? 2200 : 3800
     );
   }
+
+  const copyMeta = COPY_STATUS_META[copyStatus];
 
   const topicInputId = `${uid}-topic-${activeWarzone.id}`;
   const includeNotesId = `${uid}-include-notes`;
@@ -601,7 +620,8 @@ export function PromptPickerView({
                                 if (!term) return null;
                                 const level =
                                   masteryRecords[term.id] ?? 'unseen';
-                                const termLabel = stripMarkdown(term.zhName);
+                                const termLabel =
+                                  termDisplayNames.get(term.id) ?? term.zhName;
                                 return (
                                   <button
                                     key={term.id}
@@ -653,7 +673,7 @@ export function PromptPickerView({
                   className="picker-checkbox"
                   checked={includeNotes}
                   onChange={(e) =>
-                    updateDraft((prev) => ({
+                    onDraftChange((prev) => ({
                       ...prev,
                       includeNotes: e.target.checked,
                     }))
@@ -668,7 +688,7 @@ export function PromptPickerView({
                   className="picker-btn picker-btn-accent"
                   onClick={handleCopy}
                 >
-                  {copyStatus === 'copied' ? '已复制发令卡' : '一键复制发令卡'}
+                  {copyMeta.buttonLabel}
                 </button>
                 <button
                   type="button"
@@ -683,19 +703,9 @@ export function PromptPickerView({
             <p
               role="status"
               aria-live="polite"
-              className={
-                copyStatus === 'copied'
-                  ? 'picker-copy-status picker-copy-status-ok'
-                  : copyStatus === 'failed'
-                    ? 'picker-copy-status picker-copy-status-err'
-                    : 'sr-only'
-              }
+              className={copyMeta.className}
             >
-              {copyStatus === 'copied'
-                ? '已复制完整发令卡到剪贴板，可直接粘贴给 AI。'
-                : copyStatus === 'failed'
-                  ? '剪贴板写入失败，请检查浏览器权限或手动选中下方文本复制。'
-                  : ''}
+              {copyMeta.message}
             </p>
 
             <ol className="picker-prompt-list">
@@ -748,11 +758,9 @@ export function PromptPickerView({
                             </mark>
                           );
                         }
-                        const term = getTermById(seg.termId);
                         const level = masteryRecords[seg.termId] ?? 'unseen';
-                        const termLabel = term
-                          ? stripMarkdown(term.zhName)
-                          : seg.text;
+                        const termLabel =
+                          termDisplayNames.get(seg.termId) ?? seg.text;
                         return (
                           <button
                             key={`${seg.termId}-${idx}`}
