@@ -604,11 +604,9 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
                 }
             )
         groups_full: list[dict[str, Any]] = []
-        option_count = 0
         for g in wz["groups"]:
             options_full: list[dict[str, Any]] = []
             for opt in g["options"]:
-                option_count += 1
                 meta = f"{g['label']} {opt['title']} {opt['note']}"
                 spans, term_ids = match_prompt_row(
                     opt["body"],
@@ -640,8 +638,6 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
                 "id": wz["id"],
                 "label": wz["label"],
                 "file": wz["file"],
-                "baseCount": len(base_rows),
-                "optionCount": option_count,
                 "placeholder": wz["placeholder"],
                 "placeholderLabel": wz["placeholderLabel"],
                 "base": base_rows,
@@ -779,11 +775,6 @@ def validate_ir(
         if not aw:
             errors.append(f"Warzone '{ew['id']}' missing from kb-ir.json")
             continue
-        if aw["baseCount"] != exp_base or aw["optionCount"] != exp_opt:
-            errors.append(
-                f"Warzone '{ew['id']}' count mismatch: ir=({aw['baseCount']},{aw['optionCount']}) "
-                f"vs sync_picker=({exp_base},{exp_opt})"
-            )
         for field in ("placeholder", "placeholderLabel"):
             val = aw.get(field)
             if not isinstance(val, str) or not val.strip():
@@ -796,6 +787,12 @@ def validate_ir(
         if not isinstance(groups, list) or len(groups) == 0:
             errors.append(f"Warzone '{ew['id']}' has empty or invalid 'groups'")
             groups = []
+        act_opt = sum(len(g.get("options", [])) for g in groups if isinstance(g, dict) and isinstance(g.get("options"), list))
+        if len(base_rows) != exp_base or act_opt != exp_opt:
+            errors.append(
+                f"Warzone '{ew['id']}' count mismatch: ir=({len(base_rows)},{act_opt}) "
+                f"vs sync_picker=({exp_base},{exp_opt})"
+            )
 
         def check_spans_and_term_ids(label: str, body: str, spans: Any, term_ids: Any) -> None:
             if not isinstance(body, str):

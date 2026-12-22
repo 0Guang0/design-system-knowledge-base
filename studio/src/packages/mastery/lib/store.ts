@@ -25,17 +25,26 @@ export type ImportErrorCode =
   | 'bad-records'
   | 'bad-level';
 
-export interface ImportResult {
-  ok: boolean;
-  records: Record<string, MasteryLevel>;
-  importedCount: number;
-  ignoredUnknownIds: string[];
-  errorCode?: ImportErrorCode;
-}
+export type ImportResult =
+  | {
+      ok: true;
+      records: Record<string, MasteryLevel>;
+      importedCount: number;
+      ignoredUnknownIds: string[];
+    }
+  | {
+      ok: false;
+      records: Record<string, MasteryLevel>;
+      importedCount: 0;
+      ignoredUnknownIds: [];
+      errorCode: ImportErrorCode;
+    };
 
 export const STORAGE_KEY = 'dsk_studio_mastery_v1';
 
-const MAX_IMPORT_LENGTH = 1_048_576;
+export const MAX_IMPORT_BYTES = 1_048_576;
+
+const utf8Encoder = new TextEncoder();
 
 const MASTERY_RANK: Record<MasteryLevel, number> = {
   unseen: 0,
@@ -133,7 +142,10 @@ export function importMasteryJson(
   current: Record<string, MasteryLevel>,
   storage?: StorageAdapter,
 ): ImportResult {
-  if (rawJson.length > MAX_IMPORT_LENGTH) {
+  if (
+    rawJson.length > MAX_IMPORT_BYTES ||
+    utf8Encoder.encode(rawJson).byteLength > MAX_IMPORT_BYTES
+  ) {
     return {
       ok: false,
       records: { ...current },

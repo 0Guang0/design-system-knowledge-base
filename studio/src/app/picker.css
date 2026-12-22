@@ -126,6 +126,8 @@
 .picker-preview-col {
   position: sticky;
   top: 144px;
+  max-height: calc(100vh - 168px);
+  overflow-y: auto;
   min-width: 0;
 }
 
@@ -436,12 +438,17 @@
   transition: transform 140ms ease, opacity 140ms ease;
 }
 
-.picker-btn:hover {
+.picker-btn:hover:not(:disabled) {
   opacity: 0.9;
 }
 
-.picker-btn:active {
+.picker-btn:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+.picker-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .picker-btn:focus-visible {
@@ -472,6 +479,12 @@
 .picker-copy-status-ok {
   background: var(--status-good-soft);
   color: var(--status-good);
+}
+
+.picker-copy-status-warn {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
 }
 
 .picker-copy-status-err {
@@ -689,6 +702,8 @@
 
   .picker-preview-col {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 }
 

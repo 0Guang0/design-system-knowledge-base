@@ -90,8 +90,6 @@ export interface WarzoneSpec {
   id: WarzoneId;
   label: string;
   file: string;
-  baseCount: number;
-  optionCount: number;
   placeholder: string;
   placeholderLabel: string;
   base: PickerBaseRow[];
@@ -377,8 +375,6 @@ function parseWarzoneSpec(
     !VALID_WARZONES.has(entry.id) ||
     typeof entry.label !== 'string' ||
     typeof entry.file !== 'string' ||
-    !isInteger(entry.baseCount) ||
-    !isInteger(entry.optionCount) ||
     typeof entry.placeholder !== 'string' ||
     entry.placeholder.trim().length === 0 ||
     typeof entry.placeholderLabel !== 'string' ||
@@ -405,7 +401,6 @@ function parseWarzoneSpec(
     };
   });
 
-  let optionTotal = 0;
   const groups: PickerOptionGroup[] = entry.groups.map((rawGroup, gi) => {
     const gctx = `${ctx}.groups[${gi}]`;
     if (
@@ -428,7 +423,6 @@ function parseWarzoneSpec(
       ) {
         throw new Error(`Invalid kb-ir.json: invalid option at ${octx}`);
       }
-      optionTotal += 1;
       const { termIds, termIdSet } = parseTermIdList(rawOpt.termIds, validTermIds, octx);
       return {
         id: rawOpt.id,
@@ -446,16 +440,10 @@ function parseWarzoneSpec(
     };
   });
 
-  if (entry.baseCount !== base.length || entry.optionCount !== optionTotal) {
-    throw new Error(`Invalid kb-ir.json: warzone counts mismatch at ${ctx}`);
-  }
-
   return {
     id: entry.id as WarzoneId,
     label: entry.label,
     file: entry.file,
-    baseCount: entry.baseCount,
-    optionCount: entry.optionCount,
     placeholder: entry.placeholder,
     placeholderLabel: entry.placeholderLabel,
     base,

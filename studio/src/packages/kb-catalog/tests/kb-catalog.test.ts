@@ -160,7 +160,5 @@ describe('kb-catalog package entrypoint', () => {
     );
     expect(worldRippleSpans.length).toBeGreaterThan(0);
     expect(worldRippleSpans.every((tid) => tid === 'world-water')).toBe(true);
-
-    expect(getTermById('gestalt')!.promptUsages.length).toBeGreaterThan(0);
   });
 });

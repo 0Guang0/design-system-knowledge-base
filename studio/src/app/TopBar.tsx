@@ -1,14 +1,21 @@
-import { memo, useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import type {
-  ImportErrorCode,
-  ImportResult,
-  MasterySummary,
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
+import {
+  MAX_IMPORT_BYTES,
+  type ImportErrorCode,
+  type ImportResult,
+  type MasterySummary,
 } from '../packages/mastery';
 import type { ThemeMode } from '../packages/theme';
 import { copyText } from './copy';
 import { useDialogA11y } from './useDialogA11y';
-
-const MAX_IMPORT_BYTES = 1_048_576;
 
 const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   'payload-too-large': '文件过大（超过 1 MB），请确认选择了正确的进度备份文件。',
@@ -64,6 +71,13 @@ export const TopBar = memo(function TopBar({
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
 
   const modalRef = useRef<HTMLDivElement>(null);
+  const fileReadSeqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      fileReadSeqRef.current += 1;
+    };
+  }, []);
 
   const disarmReplace = useCallback(() => {
     setImportModeState((prev) => (prev === 'replace-armed' ? 'replace' : prev));
@@ -75,6 +89,7 @@ export const TopBar = memo(function TopBar({
   );
 
   const closeBackup = useCallback(() => {
+    fileReadSeqRef.current += 1;
     setBackupOpen(false);
     setImportText('');
     disarmReplace();
@@ -88,6 +103,7 @@ export const TopBar = memo(function TopBar({
   });
 
   function openBackup() {
+    fileReadSeqRef.current += 1;
     setImportText('');
     disarmReplace();
     setFeedback({ kind: 'idle' });
@@ -124,6 +140,7 @@ export const TopBar = memo(function TopBar({
       return;
     }
     if (file.size > MAX_IMPORT_BYTES) {
+      fileReadSeqRef.current += 1;
       disarmReplace();
       setFeedback({
         kind: 'err',
@@ -132,8 +149,10 @@ export const TopBar = memo(function TopBar({
       e.target.value = '';
       return;
     }
+    const seq = ++fileReadSeqRef.current;
     const reader = new FileReader();
     reader.onload = () => {
+      if (fileReadSeqRef.current !== seq) return;
       if (typeof reader.result === 'string') {
         setImportText(reader.result);
         disarmReplace();
@@ -144,6 +163,7 @@ export const TopBar = memo(function TopBar({
       }
     };
     reader.onerror = () => {
+      if (fileReadSeqRef.current !== seq) return;
       setFeedback({ kind: 'err', message: '读取文件失败，请直接粘贴 JSON。' });
     };
     reader.readAsText(file, 'utf-8');
@@ -181,12 +201,9 @@ export const TopBar = memo(function TopBar({
       });
     } else {
       disarmReplace();
-      const message = result.errorCode
-        ? IMPORT_ERROR_MESSAGES[result.errorCode]
-        : '导入失败，请检查 JSON 格式。';
       setFeedback({
         kind: 'err',
-        message,
+        message: IMPORT_ERROR_MESSAGES[result.errorCode],
       });
     }
   }
