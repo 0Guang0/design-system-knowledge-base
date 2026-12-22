@@ -23,15 +23,14 @@ describe('MarkdownView observable rendering behavior', () => {
       '参考 [预加载器](./04-浏览器实时运行与性能原理.md#svg-canvas-preloader)';
 
     const knownHtml = renderMarkdown(md, new Set(['svg-canvas-preloader']));
-    expect(knownHtml).toContain(
-      '<button type="button" class="md-term-link">预加载器</button>'
+    expect(knownHtml).toMatch(
+      /<button\b[^>]*type="button"[^>]*>预加载器<\/button>/
     );
 
     const unknownHtml = renderMarkdown(md, new Set());
-    expect(unknownHtml).toContain(
-      '<span class="md-link-text">预加载器</span>'
-    );
+    expect(unknownHtml).toContain('预加载器');
     expect(unknownHtml).not.toContain('<button');
+    expect(unknownHtml).not.toContain('<a ');
   });
 
   it('preserves bold containing inline code with asterisks without breaking following bold', () => {
@@ -65,11 +64,12 @@ describe('MarkdownView observable rendering behavior', () => {
     const md = '[危险链接](javascript:alert(1)) 与 [安全文档](https://example.com)';
     const html = renderMarkdown(md);
 
-    expect(html).toContain('<span class="md-link-text">危险链接</span>');
+    expect(html).toContain('危险链接');
     expect(html).not.toContain('javascript:');
     expect(html).not.toContain('href="javascript');
-    expect(html).toContain(
-      '<a href="https://example.com" class="md-ext-link" target="_blank" rel="noreferrer noopener">安全文档</a>'
+    expect(html).not.toMatch(/<a\b[^>]*>危险链接<\/a>/);
+    expect(html).toMatch(
+      /<a\b[^>]*href="https:\/\/example\.com"[^>]*target="_blank"[^>]*rel="noreferrer noopener"[^>]*>安全文档<\/a>/
     );
   });
 

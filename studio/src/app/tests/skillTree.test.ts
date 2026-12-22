@@ -3,8 +3,18 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { getCatalog, getTermById } from '../../packages/kb-catalog';
 import type { MasteryLevel } from '../../packages/mastery';
-import { buildSkillGraph, getRecommendedNext } from '../../packages/skill-graph';
+import {
+  buildSkillGraph,
+  getLearningChain,
+  getRecommendedNext,
+} from '../../packages/skill-graph';
 import { stripMarkdown } from '../markdown';
+import {
+  getNodeRole,
+  parseDomainFilter,
+  parseWarzoneFilter,
+  resolveEffectiveFocusId,
+} from '../skillTreeModel';
 import { SkillTreeView } from '../SkillTreeView';
 
 function buildTermDisplayNames(
@@ -165,5 +175,72 @@ describe('SkillTreeView SSR rendering behavior', () => {
     const html = renderSkillTree();
     expect(html).toContain('SVG vs Canvas 2D、autoReset 剖析陷阱与预加载');
     expect(html).not.toContain('`autoReset`');
+  });
+
+  it('exposes aria-pressed on recommended focus buttons and scopes aria-live off the full inspector', () => {
+    const html = renderSkillTree();
+    const recButtons =
+      html.match(/<button[^>]*class="skill-rec-focus"[^>]*>/g) ?? [];
+    expect(recButtons.length).toBeGreaterThan(0);
+    for (const tag of recButtons) {
+      expect(tag).toContain('aria-pressed="false"');
+    }
+
+    const inspectorSection = html.match(
+      /<section[^>]*aria-label="当前聚焦节点检查器"[^>]*>/,
+    );
+    expect(inspectorSection).toBeTruthy();
+    expect(inspectorSection?.[0]).not.toContain('aria-live');
+  });
+});
+
+describe('skillTreeModel pure helpers', () => {
+  it('clears effective focus when filters hide the focused node', () => {
+    const connected = new Set(['a', 'b']);
+    const standalone = new Set(['s1']);
+
+    expect(resolveEffectiveFocusId(null, connected, standalone)).toBeNull();
+    expect(resolveEffectiveFocusId('a', connected, standalone)).toBe('a');
+    expect(resolveEffectiveFocusId('s1', connected, standalone)).toBe('s1');
+    expect(resolveEffectiveFocusId('hidden', connected, standalone)).toBeNull();
+    expect(resolveEffectiveFocusId('s1', connected, new Set())).toBeNull();
+  });
+
+  it('assigns node roles accurately relative to the active focused learning chain', () => {
+    const catalog = getCatalog();
+    const graph = buildSkillGraph(catalog.terms);
+    const edge = graph.edges[0];
+    expect(edge).toBeDefined();
+    if (!edge) return;
+
+    const chain = getLearningChain(graph, edge.to);
+    expect(getNodeRole(edge.to, null, chain)).toBe('none');
+    expect(getNodeRole(edge.to, edge.to, null)).toBe('none');
+    expect(getNodeRole(edge.to, edge.to, chain)).toBe('focused');
+    expect(getNodeRole(edge.from, edge.to, chain)).toBe('ancestor');
+
+    const chainFromParent = getLearningChain(graph, edge.from);
+    expect(getNodeRole(edge.to, edge.from, chainFromParent)).toBe('descendant');
+
+    const unrelated = graph.nodes.find(
+      (n) =>
+        n.termId !== edge.to &&
+        !chain.ancestors.has(n.termId) &&
+        !chain.descendants.has(n.termId),
+    );
+    if (unrelated) {
+      expect(getNodeRole(unrelated.termId, edge.to, chain)).toBe('dimmed');
+    }
+  });
+
+  it('validates domain and warzone filter values without unchecked casts', () => {
+    const catalog = getCatalog();
+    expect(parseDomainFilter('all', catalog.domains)).toBe('all');
+    expect(parseDomainFilter('motion', catalog.domains)).toBe('motion');
+    expect(parseDomainFilter('not-a-domain', catalog.domains)).toBe('all');
+
+    expect(parseWarzoneFilter('all', catalog.warzones)).toBe('all');
+    expect(parseWarzoneFilter('web', catalog.warzones)).toBe('web');
+    expect(parseWarzoneFilter('not-a-warzone', catalog.warzones)).toBe('all');
   });
 });

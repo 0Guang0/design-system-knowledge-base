@@ -8,11 +8,13 @@ import {
 } from '../../packages/kb-catalog';
 import { stripMarkdown } from '../markdown';
 import {
-  PromptPickerView,
   assemblePlainPrompt,
   buildPromptSegments,
   createInitialPickerDraft,
-} from '../PromptPickerView';
+  hasUnfilledPlaceholder,
+  isWarzoneDraftDirty,
+} from '../pickerModel';
+import { PromptPickerView } from '../PromptPickerView';
 
 function buildTermDisplayNames(
   terms: ReturnType<typeof getCatalog>['terms']
@@ -119,8 +121,6 @@ describe('assemblePlainPrompt', () => {
     id: 'web',
     label: '交互网页',
     file: 'guides/01.md',
-    baseCount: 2,
-    optionCount: 3,
     placeholder: '<填入主题>',
     placeholderLabel: '主题',
     base: [
@@ -210,6 +210,99 @@ describe('assemblePlainPrompt', () => {
   });
 });
 
+describe('hasUnfilledPlaceholder', () => {
+  const warzoneWithPlaceholder: WarzoneSpec = {
+    id: 'web',
+    label: '交互网页',
+    file: 'guides/01.md',
+    placeholder: '<填入主题>',
+    placeholderLabel: '主题',
+    base: [
+      { note: '目标', body: '制作 <填入主题> 落地页', spans: [], termIds: [] },
+    ],
+    groups: [
+      {
+        id: 'mode',
+        label: '模式',
+        options: [
+          {
+            id: 'basic',
+            title: '基础',
+            note: '',
+            body: '保持简洁',
+            spans: [],
+            termIds: [],
+          },
+          {
+            id: 'custom',
+            title: '扩展',
+            note: '',
+            body: '针对 <填入主题> 增加说明',
+            spans: [],
+            termIds: [],
+          },
+        ],
+      },
+    ],
+  };
+
+  it('returns true when topic is blank or whitespace and placeholder appears in assembled rows', () => {
+    expect(hasUnfilledPlaceholder(warzoneWithPlaceholder, '')).toBe(true);
+    expect(hasUnfilledPlaceholder(warzoneWithPlaceholder, '   ')).toBe(true);
+  });
+
+  it('returns false when user enters a topic that replaces the placeholder', () => {
+    expect(hasUnfilledPlaceholder(warzoneWithPlaceholder, '气候图谱')).toBe(false);
+  });
+
+  it('returns false when no assembled row contains the placeholder or placeholder is empty', () => {
+    const noMatch: WarzoneSpec = {
+      ...warzoneWithPlaceholder,
+      base: [{ note: '固定', body: '保持 60fps', spans: [], termIds: [] }],
+    };
+    expect(hasUnfilledPlaceholder(noMatch, '')).toBe(false);
+    expect(hasUnfilledPlaceholder(noMatch, '', { mode: 'custom' })).toBe(true);
+    expect(
+      hasUnfilledPlaceholder({ ...warzoneWithPlaceholder, placeholder: '' }, '')
+    ).toBe(false);
+  });
+});
+
+describe('isWarzoneDraftDirty', () => {
+  it('returns false for a fresh draft or when only another warzone is dirty', () => {
+    const clean = createInitialPickerDraft([]);
+    expect(isWarzoneDraftDirty(clean, 'web')).toBe(false);
+
+    const otherDirty = {
+      ...clean,
+      topicsByWarzone: { film: '短片分镜' },
+      selectionsByWarzone: { film: { camera: 'wide' } },
+    };
+    expect(isWarzoneDraftDirty(otherDirty, 'web')).toBe(false);
+    expect(isWarzoneDraftDirty(otherDirty, 'film')).toBe(true);
+  });
+
+  it('returns true when the warzone has a topic or option selection', () => {
+    const withTopic = {
+      ...createInitialPickerDraft([]),
+      topicsByWarzone: { web: '咖啡站' },
+    };
+    expect(isWarzoneDraftDirty(withTopic, 'web')).toBe(true);
+
+    const withSelection = {
+      ...createInitialPickerDraft([]),
+      selectionsByWarzone: { web: { style: 'dark' } },
+    };
+    expect(isWarzoneDraftDirty(withSelection, 'web')).toBe(true);
+
+    const withEmptySelectionMap = {
+      ...createInitialPickerDraft([]),
+      selectionsByWarzone: { web: {} },
+    };
+    expect(isWarzoneDraftDirty(withEmptySelectionMap, 'web')).toBe(false);
+  });
+});
+
 describe('PromptPickerView static render', () => {
   it('renders all 5 warzone tabs, inline term chips, and referenced term strip from the real catalog', () => {
     const catalog = getCatalog();
@@ -242,9 +335,10 @@ describe('PromptPickerView static render', () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('保留 [中文说明] 标签');
     expect(html).toContain('一键复制发令卡');
-    expect(html).toContain('重置本战区');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>重置本战区<\/button>/);
     expect(html).toContain('本卡涉及术语 · 点击查看四层详解');
     expect(html).toContain('点击查看详解');
+    expect(html).not.toContain('右侧');
   });
 
   it('renders an empty state when warzones is empty', () => {
@@ -271,8 +365,6 @@ describe('PromptPickerView static render', () => {
       id: 'web',
       label: '测试战区',
       file: 'guides/test.md',
-      baseCount: 1,
-      optionCount: 0,
       placeholder: '<主题>',
       placeholderLabel: '主题',
       base: [
