@@ -90,7 +90,10 @@ def extract_anchors(text: str) -> set[str]:
 
 def is_active_md(p: Path) -> bool:
     rel = p.relative_to(ROOT)
-    return not any(part.startswith("archive") for part in rel.parts)
+    return not any(
+        part.startswith("archive") or part in ("studio", "node_modules")
+        for part in rel.parts
+    )
 
 
 def check_js_syntax(code: str, node_bin: str | None) -> str | None:
