@@ -20,10 +20,12 @@ import {
 } from '../packages/mastery';
 import { applyTheme, loadTheme, type ThemeMode } from '../packages/theme';
 import { stripMarkdown } from './markdown';
+import { PromptPickerView } from './PromptPickerView';
 import { SearchHero, type MasteryFilter } from './SearchHero';
+import { SkillTreeView } from './SkillTreeView';
 import { TermCardGrid, type StrippedTermText } from './TermCardGrid';
 import { TermDrawer } from './TermDrawer';
-import { TopBar } from './TopBar';
+import { TopBar, type WorkspaceView } from './TopBar';
 
 export function App() {
   const catalog = useMemo(() => getCatalog(), []);
@@ -45,6 +47,7 @@ export function App() {
   }, [catalog]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [activeView, setActiveView] = useState<WorkspaceView>('explore');
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [masteryRecords, setMasteryRecords] = useState<
     Record<string, MasteryLevel>
@@ -201,39 +204,60 @@ export function App() {
         demoCount={registeredDemos.length}
         summary={summary}
         theme={theme}
+        activeView={activeView}
+        onViewChange={setActiveView}
         onToggleTheme={handleToggleTheme}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
       />
 
       <main>
-        <SearchHero
-          inputRef={searchInputRef}
-          query={query}
-          onQueryChange={setQuery}
-          domain={domain}
-          onDomainChange={setDomain}
-          warzone={warzone}
-          onWarzoneChange={setWarzone}
-          masteryFilter={masteryFilter}
-          onMasteryFilterChange={setMasteryFilter}
-          onlyWithDemo={onlyWithDemo}
-          onOnlyWithDemoChange={setOnlyWithDemo}
-          domains={catalog.domains}
-          warzones={catalog.warzones}
-          totalTerms={catalog.stats.totalTerms}
-          demoCoveredCount={demoTermIds.size}
-        />
+        {activeView === 'explore' ? (
+          <>
+            <SearchHero
+              inputRef={searchInputRef}
+              query={query}
+              onQueryChange={setQuery}
+              domain={domain}
+              onDomainChange={setDomain}
+              warzone={warzone}
+              onWarzoneChange={setWarzone}
+              masteryFilter={masteryFilter}
+              onMasteryFilterChange={setMasteryFilter}
+              onlyWithDemo={onlyWithDemo}
+              onOnlyWithDemoChange={setOnlyWithDemo}
+              domains={catalog.domains}
+              warzones={catalog.warzones}
+              totalTerms={catalog.stats.totalTerms}
+              demoCoveredCount={demoTermIds.size}
+            />
 
-        <TermCardGrid
-          hits={hits}
-          demoTermIds={demoTermIds}
-          masteryRecords={masteryRecords}
-          strippedText={strippedTermText}
-          onSelectTerm={handleOpenTerm}
-          onResetFilters={handleResetFilters}
-          hasActiveFilter={hasActiveFilter}
-        />
+            <TermCardGrid
+              hits={hits}
+              demoTermIds={demoTermIds}
+              masteryRecords={masteryRecords}
+              strippedText={strippedTermText}
+              onSelectTerm={handleOpenTerm}
+              onResetFilters={handleResetFilters}
+              hasActiveFilter={hasActiveFilter}
+            />
+          </>
+        ) : activeView === 'picker' ? (
+          <PromptPickerView
+            warzones={catalog.warzones}
+            masteryRecords={masteryRecords}
+            onSelectTerm={handleOpenTerm}
+          />
+        ) : (
+          <SkillTreeView
+            terms={catalog.terms}
+            domains={catalog.domains}
+            warzones={catalog.warzones}
+            masteryRecords={masteryRecords}
+            demoTermIds={demoTermIds}
+            onSelectTerm={handleOpenTerm}
+          />
+        )}
       </main>
 
       {activeTerm ? (

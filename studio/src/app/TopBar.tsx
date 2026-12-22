@@ -19,11 +19,21 @@ const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   'bad-level': '备份中包含无效的掌握度等级值。',
 };
 
+export type WorkspaceView = 'explore' | 'picker' | 'tree';
+
+const WORKSPACE_TABS: readonly { id: WorkspaceView; label: string }[] = [
+  { id: 'explore', label: '术语检索' },
+  { id: 'picker', label: '发令卡拼装台' },
+  { id: 'tree', label: '技能树路径' },
+];
+
 export interface TopBarProps {
   totalTerms: number;
   demoCount: number;
   summary: MasterySummary;
   theme: ThemeMode;
+  activeView: WorkspaceView;
+  onViewChange: (view: WorkspaceView) => void;
   onToggleTheme: () => void;
   onExportJson: () => string;
   onImportJson: (rawJson: string, mode: 'merge' | 'replace') => ImportResult;
@@ -39,6 +49,8 @@ export const TopBar = memo(function TopBar({
   demoCount,
   summary,
   theme,
+  activeView,
+  onViewChange,
   onToggleTheme,
   onExportJson,
   onImportJson,
@@ -217,6 +229,24 @@ export const TopBar = memo(function TopBar({
               </button>
             </div>
           </div>
+
+          <nav className="workspace-nav" aria-label="工作台视图切换">
+            {WORKSPACE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={
+                  activeView === tab.id
+                    ? 'workspace-nav-btn is-active'
+                    : 'workspace-nav-btn'
+                }
+                aria-current={activeView === tab.id ? 'page' : undefined}
+                onClick={() => onViewChange(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
         </div>
       </header>
 

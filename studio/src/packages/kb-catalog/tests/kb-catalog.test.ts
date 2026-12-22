@@ -5,7 +5,9 @@ import {
   getPrerequisiteTerms,
   getReferenceByAnchor,
   getTermById,
+  getWarzoneById,
   searchTerms,
+  type WarzoneId,
 } from '../index';
 
 describe('kb-catalog package entrypoint', () => {
@@ -98,5 +100,59 @@ describe('kb-catalog package entrypoint', () => {
 
     expect(getPrerequisiteTerms('missing-id')).toEqual([]);
     expect(getDependentTerms('missing-id')).toEqual([]);
+  });
+
+  it('loads all 5 full warzone specs with valid non-overlapping inline term spans', () => {
+    const expectedIds: WarzoneId[] = ['web', 'world', 'film', 'deck', 'game'];
+    const catalog = getCatalog();
+    expect(catalog.warzones.map((wz) => wz.id)).toEqual(expectedIds);
+
+    for (const id of expectedIds) {
+      const wz = getWarzoneById(id);
+      expect(wz).toBeDefined();
+      expect(wz!.placeholder.length).toBeGreaterThan(0);
+      expect(wz!.placeholderLabel.length).toBeGreaterThan(0);
+      expect(wz!.base.length).toBeGreaterThan(0);
+      expect(wz!.baseCount).toBe(wz!.base.length);
+      expect(wz!.groups.length).toBeGreaterThan(0);
+
+      let warzoneSpanCount = 0;
+      let optionCount = 0;
+
+      const verifyEntry = (
+        body: string,
+        spans: NonNullable<typeof wz>['base'][number]['spans'],
+        termIds: string[],
+      ) => {
+        let prevEnd = -1;
+        for (const span of spans) {
+          expect(span.start).toBeGreaterThanOrEqual(0);
+          expect(span.end).toBeGreaterThan(span.start);
+          expect(span.end).toBeLessThanOrEqual(body.length);
+          expect(span.start).toBeGreaterThanOrEqual(prevEnd);
+          expect(getTermById(span.termId)).toBeDefined();
+          expect(termIds).toContain(span.termId);
+          prevEnd = span.end;
+          warzoneSpanCount += 1;
+        }
+        for (const tid of termIds) {
+          expect(getTermById(tid)).toBeDefined();
+        }
+      };
+
+      for (const row of wz!.base) {
+        verifyEntry(row.body, row.spans, row.termIds);
+      }
+      for (const group of wz!.groups) {
+        expect(group.options.length).toBeGreaterThan(0);
+        for (const opt of group.options) {
+          optionCount += 1;
+          verifyEntry(opt.body, opt.spans, opt.termIds);
+        }
+      }
+
+      expect(wz!.optionCount).toBe(optionCount);
+      expect(warzoneSpanCount).toBeGreaterThan(0);
+    }
   });
 });
