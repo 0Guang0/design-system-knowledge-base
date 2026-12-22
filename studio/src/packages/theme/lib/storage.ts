@@ -1,8 +1,8 @@
 export type ThemeMode = 'editorial' | 'precision-dark';
 
 export interface ThemeStorage {
-  getItem?(key: string): string | null;
-  setItem?(key: string, value: string): void;
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
 }
 
 export const THEME_STORAGE_KEY = 'dsk_studio_theme_v1';
@@ -15,7 +15,7 @@ function isThemeMode(value: unknown): value is ThemeMode {
 export function readStoredTheme(storage?: ThemeStorage): ThemeMode {
   try {
     const adapter = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-    const raw = adapter?.getItem?.(THEME_STORAGE_KEY);
+    const raw = adapter?.getItem(THEME_STORAGE_KEY);
     return isThemeMode(raw) ? raw : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;
@@ -25,7 +25,7 @@ export function readStoredTheme(storage?: ThemeStorage): ThemeMode {
 export function writeStoredTheme(mode: ThemeMode, storage?: ThemeStorage): void {
   try {
     const adapter = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-    adapter?.setItem?.(THEME_STORAGE_KEY, mode);
+    adapter?.setItem(THEME_STORAGE_KEY, mode);
   } catch {
     // Ignore storage failures in strict file:// or privacy modes.
   }

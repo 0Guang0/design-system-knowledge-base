@@ -11,15 +11,31 @@ export interface StorageAdapter {
   setItem(key: string, value: string): void;
 }
 
+export interface MasterySummary {
+  unseen: number;
+  understood: number;
+  practiced: number;
+}
+
+export type ImportErrorCode =
+  | 'payload-too-large'
+  | 'invalid-json'
+  | 'bad-shape'
+  | 'bad-version'
+  | 'bad-records'
+  | 'bad-level';
+
 export interface ImportResult {
   ok: boolean;
   records: Record<string, MasteryLevel>;
   importedCount: number;
   ignoredUnknownIds: string[];
-  error?: string;
+  errorCode?: ImportErrorCode;
 }
 
 export const STORAGE_KEY = 'dsk_studio_mastery_v1';
+
+const MAX_IMPORT_LENGTH = 1_048_576;
 
 const MASTERY_RANK: Record<MasteryLevel, number> = {
   unseen: 0,
@@ -57,8 +73,8 @@ function persistRecords(records: Record<string, MasteryLevel>, storage?: Storage
 }
 
 export function loadMastery(
+  validTermIds: ReadonlySet<string>,
   storage?: StorageAdapter,
-  validTermIds?: ReadonlySet<string>,
 ): Record<string, MasteryLevel> {
   try {
     const raw = resolveStorage(storage)?.getItem(STORAGE_KEY);
@@ -71,10 +87,7 @@ export function loadMastery(
     }
     const result: Record<string, MasteryLevel> = {};
     for (const [termId, value] of Object.entries(parsed)) {
-      if (DANGEROUS_KEYS.has(termId)) {
-        continue;
-      }
-      if (validTermIds && !validTermIds.has(termId)) {
+      if (DANGEROUS_KEYS.has(termId) || !validTermIds.has(termId)) {
         continue;
       }
       if (isMasteryLevel(value)) {
@@ -120,6 +133,16 @@ export function importMasteryJson(
   current: Record<string, MasteryLevel>,
   storage?: StorageAdapter,
 ): ImportResult {
+  if (rawJson.length > MAX_IMPORT_LENGTH) {
+    return {
+      ok: false,
+      records: { ...current },
+      importedCount: 0,
+      ignoredUnknownIds: [],
+      errorCode: 'payload-too-large',
+    };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -129,7 +152,7 @@ export function importMasteryJson(
       records: { ...current },
       importedCount: 0,
       ignoredUnknownIds: [],
-      error: 'Invalid JSON payload.',
+      errorCode: 'invalid-json',
     };
   }
 
@@ -139,7 +162,7 @@ export function importMasteryJson(
       records: { ...current },
       importedCount: 0,
       ignoredUnknownIds: [],
-      error: 'Import payload must be a JSON object.',
+      errorCode: 'bad-shape',
     };
   }
 
@@ -149,7 +172,7 @@ export function importMasteryJson(
       records: { ...current },
       importedCount: 0,
       ignoredUnknownIds: [],
-      error: 'Unsupported schemaVersion (expected 1).',
+      errorCode: 'bad-version',
     };
   }
 
@@ -159,7 +182,7 @@ export function importMasteryJson(
       records: { ...current },
       importedCount: 0,
       ignoredUnknownIds: [],
-      error: 'Import payload records field must be an object.',
+      errorCode: 'bad-records',
     };
   }
 
@@ -173,7 +196,7 @@ export function importMasteryJson(
         records: { ...current },
         importedCount: 0,
         ignoredUnknownIds: [],
-        error: `Invalid mastery level for term "${termId}".`,
+        errorCode: 'bad-level',
       };
     }
     if (DANGEROUS_KEYS.has(termId) || !validTermIds.has(termId)) {
@@ -186,7 +209,7 @@ export function importMasteryJson(
   const nextRecords: Record<string, MasteryLevel> = {};
   if (mode === 'merge') {
     for (const [termId, level] of Object.entries(current)) {
-      if (!DANGEROUS_KEYS.has(termId) && validTermIds.has(termId)) {
+      if (validTermIds.has(termId)) {
         nextRecords[termId] = level;
       }
     }
@@ -216,16 +239,13 @@ export function importMasteryJson(
 export function summarizeMastery(
   records: Record<string, MasteryLevel>,
   totalTerms: number,
-  validTermIds?: ReadonlySet<string>,
-): { unseen: number; understood: number; practiced: number } {
+  validTermIds: ReadonlySet<string>,
+): MasterySummary {
   let understood = 0;
   let practiced = 0;
 
   for (const [termId, level] of Object.entries(records)) {
-    if (DANGEROUS_KEYS.has(termId)) {
-      continue;
-    }
-    if (validTermIds && !validTermIds.has(termId)) {
+    if (!validTermIds.has(termId)) {
       continue;
     }
     switch (level) {

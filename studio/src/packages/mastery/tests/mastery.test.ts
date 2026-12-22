@@ -25,17 +25,18 @@ function createMemoryStorage(): { adapter: StorageAdapter; data: Map<string, str
 describe('mastery package entrypoint', () => {
   it('loads, sets, persists, and summarizes mastery records', () => {
     const { adapter, data } = createMemoryStorage();
-    expect(loadMastery(adapter)).toEqual({});
+    const validIds = new Set(['gestalt', 'bento']);
+    expect(loadMastery(validIds, adapter)).toEqual({});
 
     let state = setTermMastery({}, 'gestalt', 'understood', adapter);
     state = setTermMastery(state, 'bento', 'practiced', adapter);
 
     expect(data.has(STORAGE_KEY)).toBe(true);
-    expect(loadMastery(adapter)).toEqual({
+    expect(loadMastery(validIds, adapter)).toEqual({
       gestalt: 'understood',
       bento: 'practiced',
     });
-    expect(summarizeMastery(state, 82)).toEqual({
+    expect(summarizeMastery(state, 82, validIds)).toEqual({
       unseen: 80,
       understood: 1,
       practiced: 1,
@@ -43,6 +44,7 @@ describe('mastery package entrypoint', () => {
   });
 
   it('silently degrades to in-memory state when storage throws', () => {
+    const validIds = new Set(['gestalt']);
     const throwingStorage: StorageAdapter = {
       getItem: () => {
         throw new Error('SecurityError');
@@ -52,9 +54,25 @@ describe('mastery package entrypoint', () => {
       },
     };
 
-    expect(loadMastery(throwingStorage)).toEqual({});
+    expect(loadMastery(validIds, throwingStorage)).toEqual({});
     const next = setTermMastery({}, 'gestalt', 'practiced', throwingStorage);
     expect(next).toEqual({ gestalt: 'practiced' });
+  });
+
+  it('exports valid v1 JSON with ISO timestamp', () => {
+    const exported = exportMasteryJson({ gestalt: 'practiced' });
+    const parsed = JSON.parse(exported) as {
+      schemaVersion: unknown;
+      exportedAt: unknown;
+      records: unknown;
+    };
+
+    expect(parsed.schemaVersion).toBe(1);
+    expect(typeof parsed.exportedAt).toBe('string');
+    const iso = parsed.exportedAt as string;
+    expect(Number.isNaN(Date.parse(iso))).toBe(false);
+    expect(new Date(iso).toISOString()).toBe(iso);
+    expect(parsed.records).toEqual({ gestalt: 'practiced' });
   });
 
   it('roundtrips export -> import and uses highest-rank-wins in merge mode', () => {
@@ -82,25 +100,39 @@ describe('mastery package entrypoint', () => {
       'zero-cls': 'understood',
       bento: 'practiced',
     });
-    expect(loadMastery(adapter)).toEqual(result.records);
+    expect(loadMastery(validIds, adapter)).toEqual(result.records);
   });
 
-  it('replaces records completely in replace mode', () => {
+  it('replaces records completely and reports ignoredUnknownIds in replace mode', () => {
     const { adapter } = createMemoryStorage();
     const validIds = new Set(['gestalt', 'bento', 'zero-cls']);
     const payload = JSON.stringify({
       schemaVersion: 1,
       exportedAt: '2026-12-22T00:00:00.000Z',
-      records: { bento: 'understood' },
+      records: { bento: 'understood', 'unknown-id': 'practiced' },
     });
 
     const current = { gestalt: 'practiced' as const };
     const result = importMasteryJson(payload, validIds, 'replace', current, adapter);
     expect(result.ok).toBe(true);
     expect(result.importedCount).toBe(1);
-    expect(result.ignoredUnknownIds).toEqual([]);
+    expect(result.ignoredUnknownIds).toEqual(['unknown-id']);
     expect(result.records).toEqual({ bento: 'understood' });
-    expect(loadMastery(adapter)).toEqual({ bento: 'understood' });
+    expect(loadMastery(validIds, adapter)).toEqual({ bento: 'understood' });
+  });
+
+  it('rejects oversized payload before parsing', () => {
+    const { adapter, data } = createMemoryStorage();
+    const validIds = new Set(['gestalt']);
+    const initial = setTermMastery({}, 'gestalt', 'practiced', adapter);
+    const beforeRaw = data.get(STORAGE_KEY);
+
+    const oversized = 'x'.repeat(1_048_577);
+    const result = importMasteryJson(oversized, validIds, 'merge', initial, adapter);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('payload-too-large');
+    expect(result.records).toEqual(initial);
+    expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
   });
 
   it('rejects invalid JSON, schemaVersion, or enum without mutating storage', () => {
@@ -111,7 +143,7 @@ describe('mastery package entrypoint', () => {
 
     const badJson = importMasteryJson('{not json', validIds, 'merge', initial, adapter);
     expect(badJson.ok).toBe(false);
-    expect(badJson.error).toBeDefined();
+    expect(badJson.errorCode).toBe('invalid-json');
     expect(badJson.records).toEqual(initial);
     expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
 
@@ -123,7 +155,7 @@ describe('mastery package entrypoint', () => {
       adapter,
     );
     expect(badVersion.ok).toBe(false);
-    expect(badVersion.error).toBeDefined();
+    expect(badVersion.errorCode).toBe('bad-version');
     expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
 
     const badEnum = importMasteryJson(
@@ -134,11 +166,11 @@ describe('mastery package entrypoint', () => {
       adapter,
     );
     expect(badEnum.ok).toBe(false);
-    expect(badEnum.error).toBeDefined();
+    expect(badEnum.errorCode).toBe('bad-level');
     expect(data.get(STORAGE_KEY)).toBe(beforeRaw);
   });
 
-  it('guards against DANGEROUS_KEYS in load, set, and import', () => {
+  it('ignores prototype-pollution keys in load, set, and import', () => {
     const { adapter, data } = createMemoryStorage();
     const validIds = new Set(['gestalt']);
 
@@ -146,7 +178,7 @@ describe('mastery package entrypoint', () => {
       STORAGE_KEY,
       '{"__proto__":"practiced","constructor":"understood","prototype":"practiced","gestalt":"understood"}',
     );
-    const loaded = loadMastery(adapter);
+    const loaded = loadMastery(validIds, adapter);
     expect(Object.keys(loaded)).toEqual(['gestalt']);
     expect(Object.prototype.hasOwnProperty.call(loaded, '__proto__')).toBe(false);
 
@@ -176,6 +208,7 @@ describe('mastery package entrypoint', () => {
     for (const raw of ['null', '[]', '"str"']) {
       const res = importMasteryJson(raw, validIds, 'merge', initial, adapter);
       expect(res.ok).toBe(false);
+      expect(res.errorCode).toBe('bad-shape');
       expect(res.records).toEqual(initial);
     }
 
@@ -186,6 +219,7 @@ describe('mastery package entrypoint', () => {
     ]) {
       const res = importMasteryJson(raw, validIds, 'replace', initial, adapter);
       expect(res.ok).toBe(false);
+      expect(res.errorCode).toBe('bad-records');
       expect(res.records).toEqual(initial);
     }
   });
@@ -214,6 +248,19 @@ describe('mastery package entrypoint', () => {
     });
   });
 
+  it('drops invalid levels and non-object JSON on load', () => {
+    const { adapter, data } = createMemoryStorage();
+    const validIds = new Set(['gestalt', 'bento']);
+
+    data.set(STORAGE_KEY, JSON.stringify({ gestalt: 'invalid-level', bento: 'practiced' }));
+    expect(loadMastery(validIds, adapter)).toEqual({ bento: 'practiced' });
+
+    for (const raw of ['null', '[]', '"text"', '42']) {
+      data.set(STORAGE_KEY, raw);
+      expect(loadMastery(validIds, adapter)).toEqual({});
+    }
+  });
+
   it('filters stale IDs on load/summarize and clamps unseen at zero', () => {
     const { adapter, data } = createMemoryStorage();
     const validIds = new Set(['gestalt', 'bento']);
@@ -222,7 +269,7 @@ describe('mastery package entrypoint', () => {
       JSON.stringify({ gestalt: 'practiced', 'stale-id': 'understood', bento: 'understood' }),
     );
 
-    expect(loadMastery(adapter, validIds)).toEqual({
+    expect(loadMastery(validIds, adapter)).toEqual({
       gestalt: 'practiced',
       bento: 'understood',
     });
@@ -239,7 +286,8 @@ describe('mastery package entrypoint', () => {
       summarizeMastery(
         { gestalt: 'practiced', bento: 'understood', 'extra-id': 'practiced' },
         2,
+        validIds,
       ),
-    ).toEqual({ unseen: 0, understood: 1, practiced: 2 });
+    ).toEqual({ unseen: 0, understood: 1, practiced: 1 });
   });
 });

@@ -3,7 +3,7 @@ import type { DemoRegistration } from './types';
 
 export type { DemoProps, DemoRegistration } from './types';
 
-interface ResolvedDemo {
+export interface ResolvedDemo {
   registration: DemoRegistration;
   focusAspect?: string;
   isPrimary: boolean;

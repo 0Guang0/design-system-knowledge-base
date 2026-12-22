@@ -1,6 +1,8 @@
 export type {
+  ImportErrorCode,
   ImportResult,
   MasteryLevel,
+  MasterySummary,
   StorageAdapter,
 } from './lib/store';
 export {

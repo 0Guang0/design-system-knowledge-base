@@ -1,13 +1,28 @@
 import { memo, useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import type { ImportResult } from '../packages/mastery';
+import type {
+  ImportErrorCode,
+  ImportResult,
+  MasterySummary,
+} from '../packages/mastery';
 import type { ThemeMode } from '../packages/theme';
 import { copyText } from './copy';
 import { useDialogA11y } from './useDialogA11y';
 
+const MAX_IMPORT_BYTES = 1_048_576;
+
+const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
+  'payload-too-large': '文件过大（超过 1 MB），请确认选择了正确的进度备份文件。',
+  'invalid-json': 'JSON 格式无效，请检查内容是否完整。',
+  'bad-shape': '备份数据结构不正确，应为 JSON 对象。',
+  'bad-version': '不支持的备份版本（仅支持 schemaVersion: 1）。',
+  'bad-records': '备份中缺少有效的 records 字段。',
+  'bad-level': '备份中包含无效的掌握度等级值。',
+};
+
 export interface TopBarProps {
   totalTerms: number;
   demoCount: number;
-  summary: { unseen: number; understood: number; practiced: number };
+  summary: MasterySummary;
   theme: ThemeMode;
   onToggleTheme: () => void;
   onExportJson: () => string;
@@ -31,10 +46,10 @@ export const TopBar = memo(function TopBar({
   const [backupOpen, setBackupOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
 
   const modalRef = useRef<HTMLDivElement>(null);
-  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   const exportPreview = useMemo(
     () => (backupOpen ? onExportJson() : ''),
@@ -43,16 +58,20 @@ export const TopBar = memo(function TopBar({
 
   const closeBackup = useCallback(() => {
     setBackupOpen(false);
+    setImportText('');
+    setConfirmReplace(false);
+    setFeedback({ kind: 'idle' });
   }, []);
 
   useDialogA11y({
     open: backupOpen,
     onClose: closeBackup,
     containerRef: modalRef,
-    initialFocusRef: closeBtnRef,
   });
 
   function openBackup() {
+    setImportText('');
+    setConfirmReplace(false);
     setFeedback({ kind: 'idle' });
     setBackupOpen(true);
   }
@@ -86,10 +105,20 @@ export const TopBar = memo(function TopBar({
     if (!file) {
       return;
     }
+    if (file.size > MAX_IMPORT_BYTES) {
+      setConfirmReplace(false);
+      setFeedback({
+        kind: 'err',
+        message: '文件过大（超过 1 MB），请确认选择了正确的进度备份文件。',
+      });
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setImportText(reader.result);
+        setConfirmReplace(false);
         setFeedback({
           kind: 'ok',
           message: `已读取文件「${file.name}」，确认模式后点击导入。`,
@@ -105,11 +134,22 @@ export const TopBar = memo(function TopBar({
 
   function handleApplyImport() {
     if (!importText.trim()) {
+      setConfirmReplace(false);
       setFeedback({ kind: 'err', message: '请先粘贴 JSON 内容或选择备份文件。' });
+      return;
+    }
+    if (importMode === 'replace' && !confirmReplace) {
+      setConfirmReplace(true);
+      setFeedback({
+        kind: 'err',
+        message: '覆盖模式将清空当前本地进度，再次点击「确认覆盖导入」继续。',
+      });
       return;
     }
     const result = onImportJson(importText, importMode);
     if (result.ok) {
+      setImportText('');
+      setConfirmReplace(false);
       const unknownNote =
         result.ignoredUnknownIds.length > 0
           ? `（已忽略 ${result.ignoredUnknownIds.length} 个未知词条 ID）`
@@ -119,9 +159,13 @@ export const TopBar = memo(function TopBar({
         message: `导入成功：共更新 ${result.importedCount} 条记录${unknownNote}。`,
       });
     } else {
+      setConfirmReplace(false);
+      const message = result.errorCode
+        ? IMPORT_ERROR_MESSAGES[result.errorCode]
+        : '导入失败，请检查 JSON 格式。';
       setFeedback({
         kind: 'err',
-        message: result.error ?? '导入失败，请检查 JSON 格式。',
+        message,
       });
     }
   }
@@ -182,7 +226,7 @@ export const TopBar = memo(function TopBar({
           role="presentation"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setBackupOpen(false);
+              closeBackup();
             }
           }}
         >
@@ -199,7 +243,6 @@ export const TopBar = memo(function TopBar({
                 学习进度备份与迁移
               </h2>
               <button
-                ref={closeBtnRef}
                 type="button"
                 className="drawer-close"
                 onClick={closeBackup}
@@ -231,14 +274,12 @@ export const TopBar = memo(function TopBar({
                   下载 .json 文件
                 </button>
               </div>
-              {exportPreview ? (
-                <textarea
-                  className="modal-textarea"
-                  readOnly
-                  aria-label="当前导出的 JSON 预览"
-                  value={exportPreview}
-                />
-              ) : null}
+              <textarea
+                className="modal-textarea"
+                readOnly
+                aria-label="当前导出的 JSON 预览"
+                value={exportPreview}
+              />
             </div>
 
             <div className="modal-section">
@@ -260,7 +301,11 @@ export const TopBar = memo(function TopBar({
                 aria-label="粘贴要导入的 JSON 内容"
                 placeholder='{"schemaVersion":1,"exportedAt":"...","records":{...}}'
                 value={importText}
-                onChange={(e) => setImportText(e.target.value)}
+                onChange={(e) => {
+                  setImportText(e.target.value);
+                  setConfirmReplace(false);
+                  setFeedback({ kind: 'idle' });
+                }}
               />
 
               <div className="mode-row" role="radiogroup" aria-label="导入模式">
@@ -269,7 +314,11 @@ export const TopBar = memo(function TopBar({
                     type="radio"
                     name="import-mode"
                     checked={importMode === 'merge'}
-                    onChange={() => setImportMode('merge')}
+                    onChange={() => {
+                      setImportMode('merge');
+                      setConfirmReplace(false);
+                      setFeedback({ kind: 'idle' });
+                    }}
                   />
                   合并（高熟练度胜出）
                 </label>
@@ -278,7 +327,11 @@ export const TopBar = memo(function TopBar({
                     type="radio"
                     name="import-mode"
                     checked={importMode === 'replace'}
-                    onChange={() => setImportMode('replace')}
+                    onChange={() => {
+                      setImportMode('replace');
+                      setConfirmReplace(false);
+                      setFeedback({ kind: 'idle' });
+                    }}
                   />
                   覆盖现有进度
                 </label>
@@ -290,7 +343,9 @@ export const TopBar = memo(function TopBar({
                   className="btn btn-accent"
                   onClick={handleApplyImport}
                 >
-                  执行导入
+                  {importMode === 'replace' && confirmReplace
+                    ? '确认覆盖导入'
+                    : '执行导入'}
                 </button>
               </div>
 
@@ -301,7 +356,7 @@ export const TopBar = memo(function TopBar({
                       ? 'feedback-banner feedback-ok'
                       : 'feedback-banner feedback-err'
                   }
-                  role="status"
+                  role={feedback.kind === 'err' ? 'alert' : 'status'}
                 >
                   {feedback.message}
                 </div>

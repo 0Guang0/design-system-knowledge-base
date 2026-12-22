@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import type { DomainId, KBIR, WarzoneId } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
 import { MASTERY_ORDER, MASTERY_LABELS } from './masteryLabels';
@@ -5,6 +6,7 @@ import { MASTERY_ORDER, MASTERY_LABELS } from './masteryLabels';
 export type MasteryFilter = 'all' | MasteryLevel;
 
 export interface SearchHeroProps {
+  inputRef?: RefObject<HTMLInputElement | null>;
   query: string;
   onQueryChange: (q: string) => void;
   domain: DomainId | 'all';
@@ -30,6 +32,7 @@ const QUICK_SYMPTOMS: readonly string[] = [
 ];
 
 export function SearchHero({
+  inputRef,
   query,
   onQueryChange,
   domain,
@@ -61,24 +64,29 @@ export function SearchHero({
               搜索翻车症状、大白话小名或中英文术语
             </label>
             <input
+              ref={inputRef}
               id="kb-search-input"
-              type="search"
+              type="text"
+              inputMode="search"
               className="search-input"
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
               placeholder="输入翻车症状，例如：卡片粘连、死黑塑料盒、跳过头冤死..."
               autoComplete="off"
             />
+            {query ? (
+              <button
+                type="button"
+                className="search-clear-btn"
+                onClick={() => {
+                  onQueryChange('');
+                  inputRef?.current?.focus();
+                }}
+              >
+                清空
+              </button>
+            ) : null}
           </div>
-          {query ? (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => onQueryChange('')}
-            >
-              清空
-            </button>
-          ) : null}
         </div>
 
         <div className="quick-chips-row" aria-label="常用症状快查">

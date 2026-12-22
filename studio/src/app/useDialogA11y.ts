@@ -15,6 +15,13 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
     if (el.getAttribute('aria-hidden') === 'true') {
       return false;
     }
+    let closed = el.closest('details:not([open])');
+    if (closed && el.tagName === 'SUMMARY' && el.parentElement === closed) {
+      closed = closed.parentElement?.closest('details:not([open])') ?? null;
+    }
+    if (closed) {
+      return false;
+    }
     const style = window.getComputedStyle(el);
     return style.display !== 'none' && style.visibility !== 'hidden';
   });
@@ -25,6 +32,7 @@ export interface UseDialogA11yOptions {
   onClose: () => void;
   containerRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -39,6 +47,7 @@ export function useDialogA11y({
   onClose,
   containerRef,
   initialFocusRef,
+  fallbackFocusRef,
 }: UseDialogA11yOptions): void {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -130,7 +139,9 @@ export function useDialogA11y({
       }
       if (prevFocused && prevFocused.isConnected) {
         prevFocused.focus();
+      } else {
+        fallbackFocusRef?.current?.focus();
       }
     };
-  }, [open, containerRef, initialFocusRef]);
+  }, [open, containerRef, initialFocusRef, fallbackFocusRef]);
 }

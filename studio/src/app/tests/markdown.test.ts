@@ -1,69 +1,76 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import {
-  extractTermAnchor,
-  isSafeExternalUrl,
-  parseInlineTokens,
-  splitTableCells,
-  stripMarkdown,
-} from '../markdown';
+import { stripMarkdown } from '../markdown';
+import { MarkdownView } from '../MarkdownView';
 
-describe('markdown parser helpers', () => {
-  it('resolves relative NN-*.md#anchor and learn/...md#anchor links', () => {
-    expect(
-      extractTermAnchor('./04-浏览器实时运行与性能原理.md#svg-canvas-preloader')
-    ).toBe('svg-canvas-preloader');
-    expect(extractTermAnchor('learn/01-layout.md#gestalt-proximity')).toBe(
-      'gestalt-proximity'
+function renderMarkdown(
+  markdown: string,
+  knownTermIds: ReadonlySet<string> = new Set()
+): string {
+  return renderToStaticMarkup(
+    createElement(MarkdownView, {
+      markdown,
+      knownTermIds,
+      onNavigateTerm: () => {},
+    })
+  );
+}
+
+describe('MarkdownView observable rendering behavior', () => {
+  it('renders relative term links as buttons when known and plain text when unknown', () => {
+    const md =
+      '参考 [预加载器](./04-浏览器实时运行与性能原理.md#svg-canvas-preloader)';
+
+    const knownHtml = renderMarkdown(md, new Set(['svg-canvas-preloader']));
+    expect(knownHtml).toContain(
+      '<button type="button" class="md-term-link">预加载器</button>'
     );
-    expect(extractTermAnchor('#coyote-time')).toBe('coyote-time');
-    expect(
-      extractTermAnchor('https://example.com/guide.md#not-internal')
-    ).toBeUndefined();
+
+    const unknownHtml = renderMarkdown(md, new Set());
+    expect(unknownHtml).toContain(
+      '<span class="md-link-text">预加载器</span>'
+    );
+    expect(unknownHtml).not.toContain('<button');
   });
 
-  it('preserves bold containing backtick code with * without corrupting following bold', () => {
-    const input =
+  it('preserves bold containing inline code with asterisks without breaking following bold', () => {
+    const md =
       "**WebGL2 路线（`import * as THREE from 'three'`）** 与 **GLSL**";
-    const tokens = parseInlineTokens(input);
+    const html = renderMarkdown(md);
 
-    expect(tokens).toEqual([
-      {
-        kind: 'strong',
-        children: [
-          { kind: 'text', value: 'WebGL2 路线（' },
-          { kind: 'code', value: "import * as THREE from 'three'" },
-          { kind: 'text', value: '）' },
-        ],
-      },
-      { kind: 'text', value: ' 与 ' },
-      {
-        kind: 'strong',
-        children: [{ kind: 'text', value: 'GLSL' }],
-      },
-    ]);
+    expect(html).toContain(
+      '<strong>WebGL2 路线（<code>import * as THREE from &#x27;three&#x27;</code>）</strong> 与 <strong>GLSL</strong>'
+    );
+    expect(html).not.toContain('**');
   });
 
-  it('splits table rows on unescaped pipes only and unescapes \\| to |', () => {
-    const row =
-      '| **设备像素比钳位** | 强制 **`renderer.setPixelRatio(Math.min(window.devicePixelRatio \\| 1, 2))`** | 防止掉帧 |';
-    const cells = splitTableCells(row);
+  it('renders a table row containing escaped pipes as 3 cells with unescaped pipe', () => {
+    const md = [
+      '| 策略 | 实现 | 效果 |',
+      '| --- | --- | --- |',
+      '| **设备像素比钳位** | 强制 **`renderer.setPixelRatio(Math.min(window.devicePixelRatio \\| 1, 2))`** | 防止掉帧 |',
+    ].join('\n');
+    const html = renderMarkdown(md);
 
-    expect(cells).toHaveLength(3);
-    expect(cells[0]).toBe('**设备像素比钳位**');
-    expect(cells[1]).toBe(
-      '强制 **`renderer.setPixelRatio(Math.min(window.devicePixelRatio | 1, 2))`**'
-    );
-    expect(cells[2]).toBe('防止掉帧');
+    const tdMatches = html.match(/<td>[\s\S]*?<\/td>/g) ?? [];
+    expect(tdMatches).toHaveLength(3);
+    expect(tdMatches[0]).toContain('<strong>设备像素比钳位</strong>');
+    expect(tdMatches[1]).toContain('window.devicePixelRatio | 1, 2');
+    expect(tdMatches[1]).not.toContain('\\|');
+    expect(tdMatches[2]).toContain('防止掉帧');
   });
 
-  it('rejects unsafe external URLs such as javascript:', () => {
-    expect(isSafeExternalUrl('javascript:alert(1)')).toBe(false);
-    expect(isSafeExternalUrl('  JavaScript:void(0)')).toBe(false);
-    expect(isSafeExternalUrl('data:text/html,<script>alert(1)</script>')).toBe(
-      false
+  it('neutralizes javascript: links while rendering https: links as anchors', () => {
+    const md = '[危险链接](javascript:alert(1)) 与 [安全文档](https://example.com)';
+    const html = renderMarkdown(md);
+
+    expect(html).toContain('<span class="md-link-text">危险链接</span>');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('href="javascript');
+    expect(html).toContain(
+      '<a href="https://example.com" class="md-ext-link" target="_blank" rel="noreferrer noopener">安全文档</a>'
     );
-    expect(isSafeExternalUrl('https://example.com')).toBe(true);
-    expect(isSafeExternalUrl('http://example.com/path')).toBe(true);
   });
 
   it('strips backticks, bold, and markdown links cleanly in stripMarkdown', () => {

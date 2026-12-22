@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { resolveDemoForTerm } from '../packages/demo-registry';
 import {
   getDependentTerms,
@@ -17,6 +17,9 @@ export interface TermDrawerProps {
   term: TermRecord;
   masteryLevel: MasteryLevel;
   knownTermIds: ReadonlySet<string>;
+  canGoBack: boolean;
+  onBack: () => void;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSetMastery: (termId: string, level: MasteryLevel) => void;
   onNavigateTerm: (termId: string) => void;
@@ -31,12 +34,15 @@ export function TermDrawer({
   term,
   masteryLevel,
   knownTermIds,
+  canGoBack,
+  onBack,
+  fallbackFocusRef,
   onClose,
   onSetMastery,
   onNavigateTerm,
 }: TermDrawerProps) {
   const panelRef = useRef<HTMLElement>(null);
-  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [copyState, setCopyState] = useState<CopyState>({ kind: 'idle' });
   const [interactedNote, setInteractedNote] = useState(false);
@@ -55,8 +61,20 @@ export function TermDrawer({
     open: true,
     onClose,
     containerRef: panelRef,
-    initialFocusRef: closeBtnRef,
+    fallbackFocusRef,
   });
+
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopyState({ kind: 'idle' });
+    setInteractedNote(false);
+  }, [term.id]);
 
   useEffect(() => {
     return () => {
@@ -125,15 +143,25 @@ export function TermDrawer({
               <p className="drawer-en">{term.enName}</p>
               <p className="drawer-nickname">大白话：{term.nickname}</p>
             </div>
-            <button
-              ref={closeBtnRef}
-              type="button"
-              className="drawer-close"
-              onClick={onClose}
-              aria-label="关闭术语抽屉"
-            >
-              ×
-            </button>
+            <div className="drawer-header-actions">
+              {canGoBack ? (
+                <button
+                  type="button"
+                  className="btn btn-subtle drawer-back"
+                  onClick={onBack}
+                >
+                  ← 返回
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="drawer-close"
+                onClick={onClose}
+                aria-label="关闭术语抽屉"
+              >
+                ×
+              </button>
+            </div>
           </div>
 
           <div
@@ -161,7 +189,7 @@ export function TermDrawer({
           </div>
         </header>
 
-        <div className="drawer-body">
+        <div ref={bodyRef} className="drawer-body">
           {/* L1: Live Sandbox & Intuition */}
           <section className="layer-section" aria-labelledby="l1-heading">
             <h3 id="l1-heading" className="layer-heading">
@@ -191,7 +219,7 @@ export function TermDrawer({
                   focusAspect={resolvedDemo.focusAspect}
                   onInteracted={() => setInteractedNote(true)}
                 />
-                {interactedNote ? (
+                {interactedNote && masteryLevel === 'unseen' ? (
                   <p
                     style={{
                       margin: '10px 0 0',
@@ -371,7 +399,6 @@ export function TermDrawer({
                     </button>
                     {copyState.kind === 'failed' && copyState.idx === idx ? (
                       <span
-                        role="status"
                         style={{
                           marginLeft: 10,
                           fontSize: 12,
@@ -384,6 +411,13 @@ export function TermDrawer({
                     ) : null}
                   </article>
                 ))}
+                <span role="status" className="sr-only">
+                  {copyState.kind === 'copied'
+                    ? '已复制发令行'
+                    : copyState.kind === 'failed'
+                      ? '复制失败，请手动选中复制'
+                      : ''}
+                </span>
               </div>
             )}
           </section>
