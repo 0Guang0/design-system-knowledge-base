@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { DemoProps } from '../types';
+import { getButtonStyle, useInteractedOnce, VARS } from './shared';
 
 type PresetId = 'white-on-bright' | 'ink-on-paper' | 'gray-on-light';
 
@@ -65,22 +65,6 @@ const PRESET_ORDER: readonly PresetId[] = [
 
 const SCRIM_COLOR: RgbColor = { r: 10, g: 12, b: 16 };
 
-const VARS = {
-  page: 'var(--bg-page, #F7F5F0)',
-  surface: 'var(--bg-surface, #FFFFFF)',
-  subtle: 'var(--bg-subtle, #EFECE4)',
-  ink: 'var(--ink-primary, #141413)',
-  ink2: 'var(--ink-secondary, #4A4945)',
-  muted: 'var(--ink-muted, #6E6C66)',
-  accent: 'var(--accent, #C84B31)',
-  accentContrast: 'var(--accent-contrast, #FFFFFF)',
-  hairline: 'var(--border-hairline, rgba(20, 20, 19, 0.12))',
-  good: 'var(--status-good, #1E7A46)',
-  bad: 'var(--status-bad, #B92B27)',
-  sans: 'var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif)',
-  mono: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
-} as const;
-
 function channelToLinear(value: number): number {
   const srgb = value / 255;
   return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
@@ -108,25 +92,6 @@ function contrastRatio(a: RgbColor, b: RgbColor): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-function getButtonStyle(active: boolean): CSSProperties {
-  return {
-    minHeight: 44,
-    padding: '0 8px',
-    borderRadius: 6,
-    border: `1px solid ${active ? VARS.accent : VARS.hairline}`,
-    background: active ? VARS.accent : VARS.subtle,
-    color: active ? VARS.accentContrast : VARS.ink,
-    fontFamily: VARS.sans,
-    fontSize: 12,
-    fontWeight: active ? 600 : 500,
-    cursor: 'pointer',
-    boxSizing: 'border-box',
-    flex: '1 1 0',
-    minWidth: 0,
-    lineHeight: 1.2,
-  };
-}
-
 export function WcagGlassLab({ focusAspect, onInteracted }: DemoProps) {
   const [presetId, setPresetId] = useState<PresetId>('white-on-bright');
   const [scrimPct, setScrimPct] = useState<number>(20);
@@ -136,7 +101,7 @@ export function WcagGlassLab({ focusAspect, onInteracted }: DemoProps) {
     focusAspect === 'hit-target' ? 32 : 44
   );
 
-  const interactedRef = useRef(false);
+  const markInteracted = useInteractedOnce(onInteracted);
   const scrimInputId = useId();
   const blurInputId = useId();
   const grainFilterId = useId();
@@ -149,13 +114,6 @@ export function WcagGlassLab({ focusAspect, onInteracted }: DemoProps) {
       setGrainOn(true);
     }
   }, [focusAspect]);
-
-  const markInteracted = () => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  };
 
   const preset = PRESETS[presetId];
   const scrimAlpha = scrimPct / 100;
@@ -471,7 +429,7 @@ export function WcagGlassLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={{
               width: '100%',
-              height: 28,
+              minHeight: 44,
               accentColor: VARS.accent,
               cursor: 'pointer',
               margin: 0,
@@ -515,7 +473,7 @@ export function WcagGlassLab({ focusAspect, onInteracted }: DemoProps) {
             }}
             style={{
               width: '100%',
-              height: 28,
+              minHeight: 44,
               accentColor: VARS.accent,
               cursor: 'pointer',
               margin: 0,

@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run sync && vite build",
     "build:release": "npm run sync && node scripts/build_release.mjs",
-    "verify": "python ../scripts/check_docs.py && python scripts/build_kb_ir.py --check && npm run lint:boundaries && npm run typecheck && npm run test && npm run build"
+    "verify": "python ../scripts/check_docs.py && python scripts/build_kb_ir.py --check && npm run lint:boundaries && npm run typecheck && npm run test && vite build"
   },
   "dependencies": {
     "react": "^19.1.0",

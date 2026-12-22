@@ -3,18 +3,17 @@ import {
   readStoredTheme,
   writeStoredTheme,
   type ThemeMode,
-  type ThemeStorageReader,
-  type ThemeStorageWriter,
+  type ThemeStorage,
 } from './lib/storage';
 
-export type { ThemeMode };
+export type { ThemeMode, ThemeStorage };
 export { THEME_STORAGE_KEY };
 
-export function loadTheme(storage?: ThemeStorageReader): ThemeMode {
+export function loadTheme(storage?: ThemeStorage): ThemeMode {
   return readStoredTheme(storage);
 }
 
-export function applyTheme(mode: ThemeMode, storage?: ThemeStorageWriter): void {
+export function applyTheme(mode: ThemeMode, storage?: ThemeStorage): void {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = mode;
   }

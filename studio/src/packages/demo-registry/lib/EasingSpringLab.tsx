@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DemoProps } from '../types';
+import { useInteractedOnce, usePrefersReducedMotion } from './shared';
 
 type LabMode = 'curve' | 'stagger';
 type StaggerPreset = 0 | 45 | 140;
@@ -99,32 +100,11 @@ function solveSpring(
   };
 }
 
-function getDampingLabel(stiffness: number, damping: number): { label: string; tone: 'good' | 'accent' | 'muted' } {
+function getDampingLabel(stiffness: number, damping: number): string {
   const zeta = damping / (2 * Math.sqrt(Math.max(1, stiffness)));
-  if (zeta < 0.85) return { label: `欠阻尼 ζ=${zeta.toFixed(2)} · 有弹性回弹`, tone: 'accent' };
-  if (zeta <= 1.15) return { label: `临界阻尼 ζ=${zeta.toFixed(2)} · 干脆落位`, tone: 'good' };
-  return { label: `过阻尼 ζ=${zeta.toFixed(2)} · 阻尼偏肉`, tone: 'muted' };
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (event: MediaQueryListEvent): void => setReduced(event.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return reduced;
+  if (zeta < 0.85) return `欠阻尼 ζ=${zeta.toFixed(2)} · 有弹性回弹`;
+  if (zeta <= 1.15) return `临界阻尼 ζ=${zeta.toFixed(2)} · 干脆落位`;
+  return `过阻尼 ζ=${zeta.toFixed(2)} · 阻尼偏肉`;
 }
 
 const cardStyle: CSSProperties = {
@@ -161,7 +141,7 @@ const tabBtnActive: CSSProperties = {
 
 export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
   const reducedMotion = usePrefersReducedMotion();
-  const interactedRef = useRef(false);
+  const markInteracted = useInteractedOnce(onInteracted);
   const [mode, setMode] = useState<LabMode>(focusAspect === 'stagger' ? 'stagger' : 'curve');
 
   // Curve / Spring state
@@ -193,22 +173,17 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
     springV0: 0,
     springVel: 0,
     startTime: 0,
+    lastElapsedSec: 0,
     target: 0 as 0 | 1,
     active: false,
   });
 
-  const markInteracted = useCallback(() => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
+  const clearStaggerTimers = useCallback(() => {
+    for (const id of staggerTimersRef.current) {
+      window.clearTimeout(id);
     }
-  }, [onInteracted]);
-
-  useEffect(() => {
-    if (focusAspect === 'stagger') {
-      setMode('stagger');
-    }
-  }, [focusAspect]);
+    staggerTimersRef.current = [];
+  }, []);
 
   const applyPuckPositions = useCallback((linearV: number, bezierV: number, springV: number, elapsedSec: number) => {
     const trackWidth = trackRef.current?.clientWidth ?? 280;
@@ -239,20 +214,32 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
     simRef.current.active = false;
   }, []);
 
+  useEffect(() => {
+    if (focusAspect === 'stagger') {
+      stopLoop();
+      setMode('stagger');
+    }
+  }, [focusAspect, stopLoop]);
+
   useEffect(() => () => {
     stopLoop();
-    for (const id of staggerTimersRef.current) {
-      window.clearTimeout(id);
-    }
-    staggerTimersRef.current = [];
-  }, [stopLoop]);
+    clearStaggerTimers();
+  }, [stopLoop, clearStaggerTimers]);
 
   useEffect(() => {
     // Reposition pucks cleanly when switching back to curve mode
     if (mode === 'curve') {
-      applyPuckPositions(simRef.current.linearVal, simRef.current.bezierVal, simRef.current.springVal, 0);
+      clearStaggerTimers();
+      applyPuckPositions(
+        simRef.current.linearVal,
+        simRef.current.bezierVal,
+        simRef.current.springVal,
+        simRef.current.lastElapsedSec,
+      );
+    } else {
+      stopLoop();
     }
-  }, [mode, applyPuckPositions]);
+  }, [mode, applyPuckPositions, clearStaggerTimers, stopLoop]);
 
   const handleToggleTarget = useCallback(() => {
     markInteracted();
@@ -270,6 +257,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
       sim.bezierVal = nextTarget;
       sim.springVal = nextTarget;
       sim.springVel = 0;
+      sim.lastElapsedSec = 1.2;
       sim.target = nextTarget;
       setLiveVelocity(0);
       applyPuckPositions(nextTarget, nextTarget, nextTarget, 1.2);
@@ -290,6 +278,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
     const step = (now: number): void => {
       const elapsedMs = Math.max(0, now - sim.startTime);
       const elapsedSec = elapsedMs / 1000;
+      sim.lastElapsedSec = elapsedSec;
 
       const u = clamp(elapsedMs / EASING_DURATION_MS, 0, 1);
       const bez = cubicBezierY(u, 0.22, 1, 0.36, 1);
@@ -314,6 +303,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
         sim.bezierVal = sim.target;
         sim.springVal = sim.target;
         sim.springVel = 0;
+        sim.lastElapsedSec = 1.2;
         sim.active = false;
         rafRef.current = 0;
         applyPuckPositions(sim.target, sim.target, sim.target, 1.2);
@@ -328,10 +318,11 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
   }, [applyPuckPositions, damping, markInteracted, reducedMotion, stiffness, stopLoop]);
 
   const replayStagger = useCallback((delay: StaggerPreset) => {
-    for (const id of staggerTimersRef.current) {
-      window.clearTimeout(id);
+    clearStaggerTimers();
+    if (delay === 0) {
+      setStaggerVisible([true, true, true, true, true]);
+      return;
     }
-    staggerTimersRef.current = [];
     setStaggerVisible([false, false, false, false, false]);
 
     const kickoff = window.setTimeout(() => {
@@ -343,7 +334,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
       }
     }, 30);
     staggerTimersRef.current.push(kickoff);
-  }, []);
+  }, [clearStaggerTimers]);
 
   const handleSelectStagger = useCallback((preset: StaggerPreset) => {
     markInteracted();
@@ -391,7 +382,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
     };
   }, [stiffness, damping]);
 
-  const dampingInfo = getDampingLabel(stiffness, damping);
+  const dampingLabel = getDampingLabel(stiffness, damping);
   const totalStaggerMs = (STAGGER_COUNT - 1) * staggerDelay + STAGGER_ITEM_MS;
   const staggerIsSlow = totalStaggerMs > STAGGER_CAP_MS;
 
@@ -402,6 +393,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
           type="button"
           onClick={() => {
             markInteracted();
+            clearStaggerTimers();
             setMode('curve');
           }}
           style={{ ...tabBtnBase, ...(mode === 'curve' ? tabBtnActive : undefined) }}
@@ -412,6 +404,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
           type="button"
           onClick={() => {
             markInteracted();
+            stopLoop();
             setMode('stagger');
             replayStagger(staggerDelay);
           }}
@@ -448,7 +441,7 @@ export function EasingSpringLab({ focusAspect, onInteracted }: DemoProps) {
                 }}
               />
             </TrackRow>
-            <TrackRow label="解析阻尼弹簧 Spring" sub={dampingInfo.label} accent>
+            <TrackRow label="解析阻尼弹簧 Spring" sub={dampingLabel} accent>
               <div
                 ref={springPuckRef}
                 style={{

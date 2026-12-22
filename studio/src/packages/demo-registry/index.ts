@@ -3,7 +3,7 @@ import type { DemoRegistration } from './types';
 
 export type { DemoProps, DemoRegistration } from './types';
 
-export interface ResolvedDemo {
+interface ResolvedDemo {
   registration: DemoRegistration;
   focusAspect?: string;
   isPrimary: boolean;
@@ -14,10 +14,26 @@ const relatedMap = new Map<string, { registration: DemoRegistration; focusAspect
 const coveredTermIds = new Set<string>();
 
 for (const reg of DEMO_REGISTRATIONS) {
+  if (primaryMap.has(reg.primaryTermId)) {
+    throw new Error(`Duplicate primaryTermId "${reg.primaryTermId}" in DEMO_REGISTRATIONS.`);
+  }
+  if (relatedMap.has(reg.primaryTermId)) {
+    throw new Error(
+      `Term "${reg.primaryTermId}" cannot be both primary and related in DEMO_REGISTRATIONS.`,
+    );
+  }
   primaryMap.set(reg.primaryTermId, reg);
   coveredTermIds.add(reg.primaryTermId);
   if (reg.relatedAspects) {
     for (const [termId, focusAspect] of Object.entries(reg.relatedAspects)) {
+      if (relatedMap.has(termId)) {
+        throw new Error(`Duplicate relatedAspects termId "${termId}" in DEMO_REGISTRATIONS.`);
+      }
+      if (primaryMap.has(termId)) {
+        throw new Error(
+          `Term "${termId}" cannot be both primary and related in DEMO_REGISTRATIONS.`,
+        );
+      }
       relatedMap.set(termId, { registration: reg, focusAspect });
       coveredTermIds.add(termId);
     }

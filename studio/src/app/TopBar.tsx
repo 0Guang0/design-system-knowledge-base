@@ -1,7 +1,8 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { ImportResult } from '../packages/mastery';
 import type { ThemeMode } from '../packages/theme';
 import { copyText } from './copy';
+import { useDialogA11y } from './useDialogA11y';
 
 export interface TopBarProps {
   totalTerms: number;
@@ -18,7 +19,7 @@ type FeedbackState =
   | { kind: 'ok'; message: string }
   | { kind: 'err'; message: string };
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   totalTerms,
   demoCount,
   summary,
@@ -31,30 +32,33 @@ export function TopBar({
   const [importText, setImportText] = useState('');
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
-  const [exportPreview, setExportPreview] = useState('');
 
-  useEffect(() => {
-    if (!backupOpen) {
-      return;
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setBackupOpen(false);
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [backupOpen]);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  const exportPreview = useMemo(
+    () => (backupOpen ? onExportJson() : ''),
+    [backupOpen, onExportJson]
+  );
+
+  const closeBackup = useCallback(() => {
+    setBackupOpen(false);
+  }, []);
+
+  useDialogA11y({
+    open: backupOpen,
+    onClose: closeBackup,
+    containerRef: modalRef,
+    initialFocusRef: closeBtnRef,
+  });
 
   function openBackup() {
-    setExportPreview(onExportJson());
     setFeedback({ kind: 'idle' });
     setBackupOpen(true);
   }
 
   async function handleCopyExport() {
     const json = onExportJson();
-    setExportPreview(json);
     const copied = await copyText(json);
     setFeedback(
       copied
@@ -65,7 +69,6 @@ export function TopBar({
 
   function handleDownloadExport() {
     const json = onExportJson();
-    setExportPreview(json);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -74,7 +77,7 @@ export function TopBar({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setFeedback({ kind: 'ok', message: '已导出 .json 备份文件。' });
   }
 
@@ -115,7 +118,6 @@ export function TopBar({
         kind: 'ok',
         message: `导入成功：共更新 ${result.importedCount} 条记录${unknownNote}。`,
       });
-      setExportPreview(onExportJson());
     } else {
       setFeedback({
         kind: 'err',
@@ -185,19 +187,22 @@ export function TopBar({
           }}
         >
           <div
+            ref={modalRef}
             className="modal-panel"
             role="dialog"
             aria-modal="true"
             aria-labelledby="backup-modal-title"
+            tabIndex={-1}
           >
             <div className="modal-header">
               <h2 id="backup-modal-title" className="modal-title">
                 学习进度备份与迁移
               </h2>
               <button
+                ref={closeBtnRef}
                 type="button"
                 className="drawer-close"
-                onClick={() => setBackupOpen(false)}
+                onClick={closeBackup}
                 aria-label="关闭备份对话框"
               >
                 ×
@@ -307,4 +312,4 @@ export function TopBar({
       ) : null}
     </>
   );
-}
+});

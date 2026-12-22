@@ -8,8 +8,10 @@ import {
 } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
 import { copyText } from './copy';
+import { stripMarkdown } from './markdown';
 import { MASTERY_LABELS, MASTERY_ORDER } from './masteryLabels';
 import { MarkdownView } from './MarkdownView';
+import { useDialogA11y } from './useDialogA11y';
 
 export interface TermDrawerProps {
   term: TermRecord;
@@ -20,6 +22,11 @@ export interface TermDrawerProps {
   onNavigateTerm: (termId: string) => void;
 }
 
+type CopyState =
+  | { kind: 'idle' }
+  | { kind: 'copied'; idx: number }
+  | { kind: 'failed'; idx: number };
+
 export function TermDrawer({
   term,
   masteryLevel,
@@ -28,9 +35,10 @@ export function TermDrawer({
   onSetMastery,
   onNavigateTerm,
 }: TermDrawerProps) {
+  const panelRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const [copyState, setCopyState] = useState<CopyState>({ kind: 'idle' });
   const [interactedNote, setInteractedNote] = useState(false);
 
   const resolvedDemo = resolveDemoForTerm(term.id);
@@ -43,39 +51,38 @@ export function TermDrawer({
     ? undefined
     : getReferenceByAnchor('ref-qa-rights');
 
-  useEffect(() => {
-    setCopiedIdx(null);
-    setInteractedNote(false);
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = 0;
-    }
-  }, [term.id]);
+  useDialogA11y({
+    open: true,
+    onClose,
+    containerRef: panelRef,
+    initialFocusRef: closeBtnRef,
+  });
 
   useEffect(() => {
-    closeBtnRef.current?.focus();
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
-  }, [onClose]);
+  }, []);
 
   async function handleCopyPrompt(body: string, idx: number) {
-    const ok = await copyText(body);
-    if (ok) {
-      setCopiedIdx(idx);
-      window.setTimeout(() => {
-        setCopiedIdx((cur) => (cur === idx ? null : cur));
-      }, 1800);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
     }
+    const ok = await copyText(body);
+    setCopyState(ok ? { kind: 'copied', idx } : { kind: 'failed', idx });
+    copyTimerRef.current = window.setTimeout(
+      () => {
+        copyTimerRef.current = null;
+        setCopyState((cur) =>
+          cur.kind !== 'idle' && cur.idx === idx ? { kind: 'idle' } : cur
+        );
+      },
+      ok ? 1800 : 3500
+    );
   }
 
   const DemoComponent = resolvedDemo?.registration.component;
@@ -94,10 +101,12 @@ export function TermDrawer({
       }}
     >
       <aside
+        ref={panelRef}
         className="drawer-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-term-title"
+        tabIndex={-1}
       >
         <header className="drawer-header">
           <div className="drawer-header-top">
@@ -111,7 +120,7 @@ export function TermDrawer({
                 ) : null}
               </div>
               <h2 id="drawer-term-title" className="drawer-title">
-                {term.zhName.replace(/`/g, '')}
+                {stripMarkdown(term.zhName)}
               </h2>
               <p className="drawer-en">{term.enName}</p>
               <p className="drawer-nickname">大白话：{term.nickname}</p>
@@ -152,7 +161,7 @@ export function TermDrawer({
           </div>
         </header>
 
-        <div ref={bodyRef} className="drawer-body">
+        <div className="drawer-body">
           {/* L1: Live Sandbox & Intuition */}
           <section className="layer-section" aria-labelledby="l1-heading">
             <h3 id="l1-heading" className="layer-heading">
@@ -161,81 +170,60 @@ export function TermDrawer({
             </h3>
 
             {DemoComponent && resolvedDemo ? (
-              <>
-                <div className="demo-frame">
-                  <div className="demo-header">
-                    <div>
-                      <p className="demo-title">
-                        {resolvedDemo.registration.title}
-                      </p>
-                      <p className="demo-subtitle">
-                        {resolvedDemo.registration.subtitle}
-                      </p>
-                    </div>
-                    {!resolvedDemo.isPrimary && resolvedDemo.focusAspect ? (
-                      <span className="tag tag-demo">
-                        聚焦切面：{resolvedDemo.focusAspect}
-                      </span>
-                    ) : null}
-                  </div>
-                  <DemoComponent
-                    key={`${resolvedDemo.registration.demoId}-${resolvedDemo.focusAspect ?? 'primary'}`}
-                    focusAspect={resolvedDemo.focusAspect}
-                    onInteracted={() => setInteractedNote(true)}
-                  />
-                  {interactedNote ? (
-                    <p
-                      style={{
-                        margin: '10px 0 0',
-                        fontSize: 12,
-                        color: 'var(--status-good)',
-                        fontWeight: 600,
-                      }}
-                    >
-                      已体验交互变化，记得在顶部更新掌握度打卡。
+              <div className="demo-frame">
+                <div className="demo-header">
+                  <div>
+                    <p className="demo-title">
+                      {resolvedDemo.registration.title}
                     </p>
+                    <p className="demo-subtitle">
+                      {resolvedDemo.registration.subtitle}
+                    </p>
+                  </div>
+                  {!resolvedDemo.isPrimary && resolvedDemo.focusAspect ? (
+                    <span className="tag tag-demo">
+                      聚焦切面：{resolvedDemo.focusAspect}
+                    </span>
                   ) : null}
                 </div>
-
-                <div className="contrast-grid">
-                  <div className="callout callout-bad">
-                    <p className="callout-title">翻车症状</p>
-                    <MarkdownView
-                      markdown={term.symptom}
-                      onNavigateTerm={onNavigateTerm}
-                      knownTermIds={knownTermIds}
-                    />
-                  </div>
-                  <div className="callout callout-good">
-                    <p className="callout-title">日常比喻</p>
-                    <MarkdownView
-                      markdown={term.metaphor}
-                      onNavigateTerm={onNavigateTerm}
-                      knownTermIds={knownTermIds}
-                    />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="contrast-grid">
-                <div className="callout callout-bad">
-                  <p className="callout-title">翻车症状</p>
-                  <MarkdownView
-                    markdown={term.symptom}
-                    onNavigateTerm={onNavigateTerm}
-                    knownTermIds={knownTermIds}
-                  />
-                </div>
-                <div className="callout callout-good">
-                  <p className="callout-title">日常比喻</p>
-                  <MarkdownView
-                    markdown={term.metaphor}
-                    onNavigateTerm={onNavigateTerm}
-                    knownTermIds={knownTermIds}
-                  />
-                </div>
+                <DemoComponent
+                  key={`${resolvedDemo.registration.demoId}-${resolvedDemo.focusAspect ?? 'primary'}`}
+                  focusAspect={resolvedDemo.focusAspect}
+                  onInteracted={() => setInteractedNote(true)}
+                />
+                {interactedNote ? (
+                  <p
+                    style={{
+                      margin: '10px 0 0',
+                      fontSize: 12,
+                      color: 'var(--status-good)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    已体验交互变化，记得在顶部更新掌握度打卡。
+                  </p>
+                ) : null}
               </div>
-            )}
+            ) : null}
+
+            <div className="contrast-grid">
+              <div className="callout callout-bad">
+                <p className="callout-title">翻车症状</p>
+                <MarkdownView
+                  markdown={term.symptom}
+                  onNavigateTerm={onNavigateTerm}
+                  knownTermIds={knownTermIds}
+                />
+              </div>
+              <div className="callout callout-good">
+                <p className="callout-title">日常比喻</p>
+                <MarkdownView
+                  markdown={term.metaphor}
+                  onNavigateTerm={onNavigateTerm}
+                  knownTermIds={knownTermIds}
+                />
+              </div>
+            </div>
           </section>
 
           {/* L2: Principles & Usage */}
@@ -293,7 +281,7 @@ export function TermDrawer({
                       className="chip"
                       onClick={() => onNavigateTerm(rel.id)}
                     >
-                      {rel.zhName}
+                      {stripMarkdown(rel.zhName)}
                     </button>
                   ))}
                 </div>
@@ -311,7 +299,7 @@ export function TermDrawer({
                       className="chip"
                       onClick={() => onNavigateTerm(rel.id)}
                     >
-                      {rel.zhName}
+                      {stripMarkdown(rel.zhName)}
                     </button>
                   ))}
                 </div>
@@ -371,12 +359,29 @@ export function TermDrawer({
                     <button
                       type="button"
                       className={
-                        copiedIdx === idx ? 'btn btn-accent' : 'btn btn-subtle'
+                        copyState.kind === 'copied' && copyState.idx === idx
+                          ? 'btn btn-accent'
+                          : 'btn btn-subtle'
                       }
                       onClick={() => void handleCopyPrompt(usage.body, idx)}
                     >
-                      {copiedIdx === idx ? '已复制' : '复制发令行'}
+                      {copyState.kind === 'copied' && copyState.idx === idx
+                        ? '已复制'
+                        : '复制发令行'}
                     </button>
+                    {copyState.kind === 'failed' && copyState.idx === idx ? (
+                      <span
+                        role="status"
+                        style={{
+                          marginLeft: 10,
+                          fontSize: 12,
+                          color: 'var(--status-bad)',
+                          fontWeight: 600,
+                        }}
+                      >
+                        复制失败，请手动选中复制
+                      </span>
+                    ) : null}
                   </article>
                 ))}
               </div>

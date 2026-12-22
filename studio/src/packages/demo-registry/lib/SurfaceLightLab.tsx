@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DemoProps } from '../types';
+import { useInteractedOnce, useThemeMode } from './shared';
 
 const RENDER_W = 240;
 const RENDER_H = 160;
@@ -101,6 +102,7 @@ function smithG1(ndv: number, alpha: number): number {
 
 function renderPbrScene(
   canvas: HTMLCanvasElement,
+  imageDataRef: { current: ImageData | null },
   params: {
     roughness: number;
     metallic: number;
@@ -113,7 +115,14 @@ function renderPbrScene(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const img = ctx.createImageData(RENDER_W, RENDER_H);
+  if (
+    !imageDataRef.current ||
+    imageDataRef.current.width !== RENDER_W ||
+    imageDataRef.current.height !== RENDER_H
+  ) {
+    imageDataRef.current = ctx.createImageData(RENDER_W, RENDER_H);
+  }
+  const img = imageDataRef.current;
   const data = img.data;
 
   const rough = Math.max(0.05, Math.min(0.95, params.roughness));
@@ -121,10 +130,16 @@ function renderPbrScene(
   const alpha = rough * rough;
   const bevelRadius = params.bevel ? 0.14 : 0.004;
 
-  // Base albedo: warm ceramic terracotta / brushed bronze-gold feel for metal
-  const albedoR = toLinear(metal > 0.5 ? 0.88 : 0.78);
-  const albedoG = toLinear(metal > 0.5 ? 0.67 : 0.42);
-  const albedoB = toLinear(metal > 0.5 ? 0.48 : 0.34);
+  // Base albedo: linearly interpolate between warm ceramic terracotta and brushed bronze-gold
+  const dieR = toLinear(0.78);
+  const dieG = toLinear(0.42);
+  const dieB = toLinear(0.34);
+  const metR = toLinear(0.88);
+  const metG = toLinear(0.67);
+  const metB = toLinear(0.48);
+  const albedoR = dieR * (1 - metal) + metR * metal;
+  const albedoG = dieG * (1 - metal) + metG * metal;
+  const albedoB = dieB * (1 - metal) + metB * metal;
 
   const f0R = 0.04 * (1 - metal) + albedoR * metal;
   const f0G = 0.04 * (1 - metal) + albedoG * metal;
@@ -317,39 +332,22 @@ const cardStyle: CSSProperties = {
 
 export function SurfaceLightLab({ focusAspect, onInteracted }: DemoProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const interactedRef = useRef(false);
+  const imageDataRef = useRef<ImageData | null>(null);
+  const themeMode = useThemeMode();
+  const isDark = themeMode === 'precision-dark';
+  const markInteracted = useInteractedOnce(onInteracted);
 
   const [roughness, setRoughness] = useState(0.32);
   const [metallic, setMetallic] = useState(0.35);
   const [bevel, setBevel] = useState(true);
   const [threePoint, setThreePoint] = useState(true);
   const [aces, setAces] = useState(true);
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    return document.documentElement.getAttribute('data-theme') === 'precision-dark';
-  });
-
-  useEffect(() => {
-    const syncTheme = (): void => {
-      setIsDark(document.documentElement.getAttribute('data-theme') === 'precision-dark');
-    };
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
-
-  const markInteracted = useCallback(() => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  }, [onInteracted]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const raf = requestAnimationFrame(() => {
-      renderPbrScene(canvas, { roughness, metallic, bevel, threePoint, aces, isDark });
+      renderPbrScene(canvas, imageDataRef, { roughness, metallic, bevel, threePoint, aces, isDark });
     });
     return () => cancelAnimationFrame(raf);
   }, [roughness, metallic, bevel, threePoint, aces, isDark]);

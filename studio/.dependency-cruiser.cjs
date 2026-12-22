@@ -2,12 +2,24 @@
 module.exports = {
   forbidden: [
     {
-      name: 'no-deep-imports',
+      name: 'no-deep-imports-from-app',
       severity: 'error',
       comment:
-        'External code (src/app/ or other packages) must import src/packages/<pkg>/* root entrypoints only, never src/packages/<pkg>/<subfolder>/*.',
+        'src/app/ must import src/packages/<pkg>/* root entrypoints only, never src/packages/<pkg>/<subfolder>/*.',
       from: {
-        path: '^src/(?:packages/([^/]+)/|)',
+        path: '^src/app/',
+      },
+      to: {
+        path: '^src/packages/[^/]+/.+/.+',
+      },
+    },
+    {
+      name: 'no-deep-imports-between-packages',
+      severity: 'error',
+      comment:
+        'Packages must import other packages via src/packages/<pkg>/* root entrypoints only, never src/packages/<pkg>/<subfolder>/*.',
+      from: {
+        path: '^src/packages/([^/]+)/',
       },
       to: {
         path: '^src/packages/[^/]+/.+/.+',

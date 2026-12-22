@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { DemoProps } from '../types';
+import { getButtonStyle, useInteractedOnce, VARS } from './shared';
 
 type GenreId = 'editorial' | 'swiss' | 'bento';
 type AspectTab = 'palette' | 'radius' | 'elevation';
@@ -11,16 +11,15 @@ interface GenreSpec {
   readonly shortLabel: string;
   readonly fontHeading: string;
   readonly fontBody: string;
-  readonly color60: { readonly hex: string; readonly name: string };
-  readonly color30: { readonly hex: string; readonly name: string };
-  readonly color10: { readonly hex: string; readonly name: string };
+  readonly color60: { readonly hex: string };
+  readonly color30: { readonly hex: string };
+  readonly color10: { readonly hex: string };
   readonly inkOn60: string;
   readonly mutedOn60: string;
   readonly inkOn30: string;
   readonly inkOn10: string;
   readonly hairline: string;
   readonly outerRadius: number;
-  readonly innerRadius: number;
   readonly pad: number;
   readonly headingText: string;
   readonly bodyText: string;
@@ -34,16 +33,15 @@ const GENRES: Readonly<Record<GenreId, GenreSpec>> = {
     shortLabel: '暖纸刊物',
     fontHeading: 'Georgia, "Songti SC", "STSong", "Noto Serif SC", serif',
     fontBody: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif',
-    color60: { hex: '#F7F5F0', name: '暖纸底' },
-    color30: { hex: '#E9E4D8', name: '副版面' },
-    color10: { hex: '#C84B31', name: '陶土红' },
+    color60: { hex: '#F7F5F0' },
+    color30: { hex: '#E9E4D8' },
+    color10: { hex: '#C84B31' },
     inkOn60: '#141413',
     mutedOn60: '#55524B',
     inkOn30: '#1F1D1A',
     inkOn10: '#FFFFFF',
     hairline: 'rgba(20, 20, 19, 0.16)',
     outerRadius: 2,
-    innerRadius: 2,
     pad: 14,
     headingText: '排版的克制与温度',
     bodyText: '衬线标题配合 60/30/10 暖纸色阶，2px 锐角细线框出杂志秩序。',
@@ -55,16 +53,15 @@ const GENRES: Readonly<Record<GenreId, GenreSpec>> = {
     shortLabel: '精密暗色',
     fontHeading: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     fontBody: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif',
-    color60: { hex: '#0E0F12', name: '深炭底' },
-    color30: { hex: '#181B22', name: '仪器面' },
-    color10: { hex: '#E5A93C', name: '琥珀金' },
+    color60: { hex: '#0E0F12' },
+    color30: { hex: '#181B22' },
+    color10: { hex: '#E5A93C' },
     inkOn60: '#F4F4F5',
     mutedOn60: '#A1A1AA',
     inkOn30: '#E4E4E7',
     inkOn10: '#111214',
     hairline: 'rgba(244, 244, 245, 0.16)',
     outerRadius: 4,
-    innerRadius: 2,
     pad: 14,
     headingText: 'SYSTEM 09 // 98.4%',
     bodyText: '等宽数据对齐、1px 色调细线边框与 10% 琥珀焦点，零多余投影。',
@@ -76,16 +73,15 @@ const GENRES: Readonly<Record<GenreId, GenreSpec>> = {
     shortLabel: '柔和胶囊',
     fontHeading: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif',
     fontBody: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif',
-    color60: { hex: '#F3F5F8', name: '雾白底' },
-    color30: { hex: '#E2E7F0', name: '浅蓝面' },
-    color10: { hex: '#2852C9', name: '钴蓝强调' },
+    color60: { hex: '#F3F5F8' },
+    color30: { hex: '#E2E7F0' },
+    color10: { hex: '#2852C9' },
     inkOn60: '#131720',
     mutedOn60: '#4E5666',
     inkOn30: '#1B2230',
     inkOn10: '#FFFFFF',
     hairline: 'rgba(19, 23, 32, 0.1)',
     outerRadius: 20,
-    innerRadius: 10,
     pad: 10,
     headingText: '同心圆角模块卡',
     bodyText: '外圆角 20px、内边距 10px、内圆角 10px，拐角厚薄处处均匀。',
@@ -95,45 +91,10 @@ const GENRES: Readonly<Record<GenreId, GenreSpec>> = {
 
 const GENRE_ORDER: readonly GenreId[] = ['editorial', 'swiss', 'bento'];
 
-const VARS = {
-  page: 'var(--bg-page, #F7F5F0)',
-  surface: 'var(--bg-surface, #FFFFFF)',
-  subtle: 'var(--bg-subtle, #EFECE4)',
-  ink: 'var(--ink-primary, #141413)',
-  ink2: 'var(--ink-secondary, #4A4945)',
-  muted: 'var(--ink-muted, #6E6C66)',
-  accent: 'var(--accent, #C84B31)',
-  accentContrast: 'var(--accent-contrast, #FFFFFF)',
-  hairline: 'var(--border-hairline, rgba(20, 20, 19, 0.12))',
-  good: 'var(--status-good, #1E7A46)',
-  bad: 'var(--status-bad, #B92B27)',
-  sans: 'var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif)',
-  mono: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace)',
-} as const;
-
 function resolveInitialAspect(focusAspect?: string): AspectTab {
   if (focusAspect === 'radius') return 'radius';
   if (focusAspect === 'elevation') return 'elevation';
   return 'palette';
-}
-
-function getButtonStyle(active: boolean): CSSProperties {
-  return {
-    minHeight: 44,
-    padding: '0 8px',
-    borderRadius: 6,
-    border: `1px solid ${active ? VARS.accent : VARS.hairline}`,
-    background: active ? VARS.accent : VARS.subtle,
-    color: active ? VARS.accentContrast : VARS.ink,
-    fontFamily: VARS.sans,
-    fontSize: 12,
-    fontWeight: active ? 600 : 500,
-    cursor: 'pointer',
-    boxSizing: 'border-box',
-    flex: '1 1 0',
-    minWidth: 0,
-    lineHeight: 1.2,
-  };
 }
 
 export function StyleGenresLab({ focusAspect, onInteracted }: DemoProps) {
@@ -151,7 +112,7 @@ export function StyleGenresLab({ focusAspect, onInteracted }: DemoProps) {
   const [badRadius, setBadRadius] = useState<boolean>(false);
   const [badElevation, setBadElevation] = useState<boolean>(false);
 
-  const interactedRef = useRef(false);
+  const markInteracted = useInteractedOnce(onInteracted);
   const panelId = useId();
 
   useEffect(() => {
@@ -162,14 +123,8 @@ export function StyleGenresLab({ focusAspect, onInteracted }: DemoProps) {
     }
   }, [focusAspect]);
 
-  const markInteracted = () => {
-    if (!interactedRef.current) {
-      interactedRef.current = true;
-      onInteracted?.();
-    }
-  };
-
   const genre = GENRES[genreId];
+  const isRadiusClamped = genre.outerRadius - genre.pad < 2;
   const computedInnerRadius = badRadius
     ? genre.outerRadius
     : Math.max(2, genre.outerRadius - genre.pad);
@@ -493,7 +448,9 @@ export function StyleGenresLab({ focusAspect, onInteracted }: DemoProps) {
           >
             {badRadius
               ? `反例：外 ${genre.outerRadius}px = 内 ${computedInnerRadius}px（边距 ${genre.pad}px 处发胖）`
-              : `外圆角 = 内圆角 + 边距 → ${genre.outerRadius}px = ${computedInnerRadius}px + ${genre.pad}px`}
+              : isRadiusClamped
+                ? `外 ${genre.outerRadius}px − 边距 ${genre.pad}px < 2px → 内圆角钳位为 2px`
+                : `外圆角 = 内圆角 + 边距 → ${genre.outerRadius}px = ${computedInnerRadius}px + ${genre.pad}px`}
           </div>
           <div style={{ fontSize: 12, color: VARS.ink2, lineHeight: 1.45 }}>
             内外层圆角同心时，四个转角的留白厚度完全相等；写成相同圆角会产生视觉“夹角发胖”。

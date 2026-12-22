@@ -19,6 +19,11 @@ const result = spawnSync(process.execPath, [viteBin, 'build', '--mode', 'singlef
   stdio: 'inherit',
 });
 
+if (result.error) {
+  console.error(result.error);
+  process.exit(1);
+}
+
 if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
@@ -28,9 +33,24 @@ if (!fs.existsSync(builtHtml)) {
   process.exit(1);
 }
 
-if (fs.existsSync(targetHtml)) {
-  fs.rmSync(targetHtml, { force: true });
+const backupHtml = `${targetHtml}.bak`;
+let hasBackup = false;
+try {
+  if (fs.existsSync(targetHtml)) {
+    fs.rmSync(backupHtml, { force: true });
+    fs.renameSync(targetHtml, backupHtml);
+    hasBackup = true;
+  }
+  fs.renameSync(builtHtml, targetHtml);
+  if (hasBackup) {
+    fs.rmSync(backupHtml, { force: true });
+  }
+} catch (err) {
+  if (hasBackup && fs.existsSync(backupHtml) && !fs.existsSync(targetHtml)) {
+    fs.renameSync(backupHtml, targetHtml);
+  }
+  console.error(`Failed to replace release output at ${targetHtml}:`, err);
+  process.exit(1);
 }
 
-fs.renameSync(builtHtml, targetHtml);
 console.log(`Release written to ${path.relative(studioRoot, targetHtml)}`);
