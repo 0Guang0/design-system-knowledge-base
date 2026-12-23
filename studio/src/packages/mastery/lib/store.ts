@@ -62,7 +62,7 @@ function isMasteryLevel(value: unknown): value is MasteryLevel {
   return value === 'unseen' || value === 'understood' || value === 'practiced';
 }
 
-function resolveStorage(storage?: StorageAdapter): StorageAdapter | undefined {
+export function resolveStorage(storage?: StorageAdapter): StorageAdapter | undefined {
   if (storage) {
     return storage;
   }

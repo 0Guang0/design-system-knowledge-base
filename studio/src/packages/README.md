@@ -1,6 +1,6 @@
 # `studio/src/packages/` 深度模块边界约定
 
-本目录存放工作台的 4 个扁平深度模块（`kb-catalog`、`mastery`、`theme`、`demo-registry`）。每个包以根目录文件作为唯一公共入口，`lib/` 为私有实现，`tests/` 仅允许通过根入口进行测试。
+本目录存放工作台的 7 个扁平深度模块（`kb-catalog`、`mastery`、`theme`、`demo-registry`、`skill-graph`、`critique-lab`、`acceptance-checklist`）。每个包以根目录文件作为唯一公共入口，`lib/` 为私有实现，`tests/` 仅允许通过根入口进行测试。
 
 由 [../../.dependency-cruiser.cjs](../../.dependency-cruiser.cjs) 在 `npm run lint:boundaries` 中强制校验 4 条规则：
 

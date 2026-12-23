@@ -19,12 +19,14 @@ import {
   type MasteryLevel,
 } from '../packages/mastery';
 import { applyTheme, loadTheme, type ThemeMode } from '../packages/theme';
+import { ChecklistView } from './ChecklistView';
+import { CritiqueLabView } from './CritiqueLabView';
 import { stripMarkdown } from './markdown';
 import {
-  PromptPickerView,
   createInitialPickerDraft,
   type PickerDraft,
-} from './PromptPickerView';
+} from './pickerModel';
+import { PromptPickerView } from './PromptPickerView';
 import { SearchHero, type MasteryFilter } from './SearchHero';
 import { SkillTreeView } from './SkillTreeView';
 import { TermCardGrid, type StrippedTermText } from './TermCardGrid';
@@ -70,10 +72,8 @@ export function App() {
   const [warzone, setWarzone] = useState<WarzoneId | 'all'>('all');
   const [masteryFilter, setMasteryFilter] = useState<MasteryFilter>('all');
   const [onlyWithDemo, setOnlyWithDemo] = useState(false);
-  const [drawer, setDrawer] = useState<{
-    activeTermId: string | null;
-    history: string[];
-  }>({ activeTermId: null, history: [] });
+  const [drawer, setDrawer] = useState<readonly string[]>([]);
+  const activeTermId = drawer.length > 0 ? drawer[drawer.length - 1] : null;
 
   const summary = useMemo(
     () => summarizeMastery(masteryRecords, catalog.terms.length, validTermIds),
@@ -118,24 +118,23 @@ export function App() {
   );
 
   const activeTerm = useMemo(
-    () => (drawer.activeTermId ? getTermById(drawer.activeTermId) : undefined),
-    [drawer.activeTermId]
+    () => (activeTermId ? getTermById(activeTermId) : undefined),
+    [activeTermId]
   );
 
   const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next: ThemeMode =
-        prev === 'editorial' ? 'precision-dark' : 'editorial';
-      applyTheme(next);
-      return next;
-    });
-  }, []);
+    const next: ThemeMode =
+      theme === 'editorial' ? 'precision-dark' : 'editorial';
+    applyTheme(next);
+    setTheme(next);
+  }, [theme]);
 
   const handleSetMastery = useCallback(
     (termId: string, level: MasteryLevel) => {
-      setMasteryRecords((prev) => setTermMastery(prev, termId, level));
+      const next = setTermMastery(masteryRecords, termId, level);
+      setMasteryRecords(next);
     },
-    []
+    [masteryRecords]
   );
 
   const handleExportJson = useCallback(
@@ -168,34 +167,17 @@ export function App() {
   }, []);
 
   const handleOpenTerm = useCallback((termId: string) => {
-    setDrawer({ activeTermId: termId, history: [] });
+    setDrawer([termId]);
   }, []);
 
   const handleNavigateTerm = useCallback((termId: string) => {
-    setDrawer((prev) => {
-      if (prev.activeTermId === termId) {
-        return prev;
-      }
-      return {
-        activeTermId: termId,
-        history: prev.activeTermId
-          ? [...prev.history, prev.activeTermId]
-          : prev.history,
-      };
-    });
+    setDrawer((prev) =>
+      prev[prev.length - 1] === termId ? prev : [...prev, termId]
+    );
   }, []);
 
   const handleDrawerBack = useCallback(() => {
-    setDrawer((prev) => {
-      if (prev.history.length === 0) {
-        return prev;
-      }
-      const previousTermId = prev.history[prev.history.length - 1] ?? null;
-      return {
-        activeTermId: previousTermId,
-        history: prev.history.slice(0, -1),
-      };
-    });
+    setDrawer((prev) => (prev.length <= 1 ? prev : prev.slice(0, -1)));
   }, []);
 
   const handleViewChange = useCallback((view: WorkspaceView) => {
@@ -206,7 +188,7 @@ export function App() {
   }, []);
 
   const handleCloseDrawer = useCallback(() => {
-    setDrawer({ activeTermId: null, history: [] });
+    setDrawer([]);
   }, []);
 
   const hasActiveFilter =
@@ -216,22 +198,10 @@ export function App() {
     masteryFilter !== 'all' ||
     onlyWithDemo;
 
-  return (
-    <div className="app-shell">
-      <TopBar
-        totalTerms={catalog.stats.totalTerms}
-        demoCount={registeredDemos.length}
-        summary={summary}
-        theme={theme}
-        activeView={activeView}
-        onViewChange={handleViewChange}
-        onToggleTheme={handleToggleTheme}
-        onExportJson={handleExportJson}
-        onImportJson={handleImportJson}
-      />
-
-      <main ref={mainRef} tabIndex={-1}>
-        {activeView === 'explore' ? (
+  function renderActiveView() {
+    switch (activeView) {
+      case 'explore':
+        return (
           <>
             <SearchHero
               inputRef={searchInputRef}
@@ -261,7 +231,9 @@ export function App() {
               hasActiveFilter={hasActiveFilter}
             />
           </>
-        ) : activeView === 'picker' ? (
+        );
+      case 'picker':
+        return (
           <PromptPickerView
             warzones={catalog.warzones}
             masteryRecords={masteryRecords}
@@ -270,7 +242,9 @@ export function App() {
             onDraftChange={setPickerDraft}
             onSelectTerm={handleOpenTerm}
           />
-        ) : (
+        );
+      case 'tree':
+        return (
           <SkillTreeView
             terms={catalog.terms}
             domains={catalog.domains}
@@ -280,7 +254,46 @@ export function App() {
             termDisplayNames={termDisplayNames}
             onSelectTerm={handleOpenTerm}
           />
-        )}
+        );
+      case 'critique':
+        return (
+          <CritiqueLabView
+            masteryRecords={masteryRecords}
+            termDisplayNames={termDisplayNames}
+            onSelectTerm={handleOpenTerm}
+          />
+        );
+      case 'checklist':
+        return (
+          <ChecklistView
+            masteryRecords={masteryRecords}
+            termDisplayNames={termDisplayNames}
+            onSelectTerm={handleOpenTerm}
+          />
+        );
+      default: {
+        const _exhaustive: never = activeView;
+        return _exhaustive;
+      }
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <TopBar
+        totalTerms={catalog.stats.totalTerms}
+        demoCount={registeredDemos.length}
+        summary={summary}
+        theme={theme}
+        activeView={activeView}
+        onViewChange={handleViewChange}
+        onToggleTheme={handleToggleTheme}
+        onExportJson={handleExportJson}
+        onImportJson={handleImportJson}
+      />
+
+      <main ref={mainRef} tabIndex={-1}>
+        {renderActiveView()}
       </main>
 
       {activeTerm ? (
@@ -288,7 +301,7 @@ export function App() {
           term={activeTerm}
           masteryLevel={masteryRecords[activeTerm.id] ?? 'unseen'}
           knownTermIds={validTermIds}
-          canGoBack={drawer.history.length > 0}
+          canGoBack={drawer.length > 1}
           onBack={handleDrawerBack}
           fallbackFocusRef={activeView === 'explore' ? searchInputRef : mainRef}
           onClose={handleCloseDrawer}
