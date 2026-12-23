@@ -61,8 +61,6 @@ type FeedbackState =
   | { kind: 'err'; message: string };
 
 export const TopBar = memo(function TopBar({
-  totalTerms,
-  demoCount,
   summary,
   theme,
   activeView,
@@ -239,21 +237,43 @@ export const TopBar = memo(function TopBar({
               <span className="brand-mark" aria-hidden="true" />
               <div className="brand-text">
                 <h1 className="brand-title">设计系统交互工作台</h1>
-                <p className="brand-stats">
-                  {totalTerms} 术语 · {demoCount} 沙盒
-                </p>
               </div>
             </div>
 
+            <nav className="workspace-nav" aria-label="工作台视图切换">
+              {WORKSPACE_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={
+                    activeView === tab.id
+                      ? 'workspace-nav-btn is-active'
+                      : 'workspace-nav-btn'
+                  }
+                  aria-current={activeView === tab.id ? 'page' : undefined}
+                  onClick={() => onViewChange(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+
             <div className="topbar-actions">
-              <div className="mastery-pills" aria-label="掌握度统计">
-                <span className="stat-pill stat-pill-practiced">
+              <div
+                className="mastery-summary"
+                aria-label={`掌握度统计：已实战 ${summary.practiced}，已懂 ${summary.understood}，未了解 ${summary.unseen}`}
+              >
+                <span className="mastery-summary-item">
+                  <span className="mastery-dot is-practiced" aria-hidden="true" />
                   已实战 {summary.practiced}
                 </span>
-                <span className="stat-pill stat-pill-understood">
+                <span className="mastery-summary-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="mastery-summary-item">
+                  <span className="mastery-dot is-understood" aria-hidden="true" />
                   已懂 {summary.understood}
                 </span>
-                <span className="stat-pill">未了解 {summary.unseen}</span>
               </div>
 
               <button
@@ -270,28 +290,10 @@ export const TopBar = memo(function TopBar({
                 onClick={onToggleTheme}
                 aria-label={`切换到 ${nextThemeLabel} 主题`}
               >
-                {theme === 'editorial' ? '暗色 · Precision' : '纸白 · Editorial'}
+                {theme === 'editorial' ? '暗色主题' : '纸白主题'}
               </button>
             </div>
           </div>
-
-          <nav className="workspace-nav" aria-label="工作台视图切换">
-            {WORKSPACE_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={
-                  activeView === tab.id
-                    ? 'workspace-nav-btn is-active'
-                    : 'workspace-nav-btn'
-                }
-                aria-current={activeView === tab.id ? 'page' : undefined}
-                onClick={() => onViewChange(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
         </div>
       </header>
 
@@ -327,12 +329,21 @@ export const TopBar = memo(function TopBar({
               </button>
             </div>
 
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)' }}>
+            <p
+              style={{
+                margin: 0,
+                fontSize: 'var(--text-sm)',
+                color: 'var(--ink-secondary)',
+                maxWidth: 'var(--measure-prose)',
+              }}
+            >
               术语掌握度记录默认保存在浏览器本地。导出/导入 JSON 仅覆盖<strong>术语掌握度记录</strong>（不含挑刺实验室与验收单进度）；合并模式遵循“高熟练度胜出”。
             </p>
 
             <div className="modal-section">
-              <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>导出当前进度</h3>
+              <h3 style={{ margin: '0 0 6px', fontSize: 'var(--text-body)' }}>
+                导出当前进度
+              </h3>
               <div className="modal-actions">
                 <button
                   type="button"
@@ -358,7 +369,9 @@ export const TopBar = memo(function TopBar({
             </div>
 
             <div className="modal-section">
-              <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>导入进度 JSON</h3>
+              <h3 style={{ margin: '0 0 6px', fontSize: 'var(--text-body)' }}>
+                导入进度 JSON
+              </h3>
               <div className="modal-actions">
                 <label className="file-label">
                   选择 .json 文件

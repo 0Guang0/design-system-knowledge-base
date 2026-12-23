@@ -107,6 +107,13 @@ export function TermDrawer({
   const warzoneSummary = Array.from(
     new Set(term.promptUsages.map((u) => u.warzoneLabel))
   );
+  const drawerMetaParts = [term.domainLabel];
+  if (warzoneSummary.length > 0) {
+    drawerMetaParts.push(warzoneSummary.join('、'));
+  }
+  if (resolvedDemo) {
+    drawerMetaParts.push(resolvedDemo.isPrimary ? '主沙盒' : '联动沙盒');
+  }
 
   return (
     <div
@@ -129,17 +136,10 @@ export function TermDrawer({
         <header className="drawer-header">
           <div className="drawer-header-top">
             <div className="drawer-title-group">
-              <div className="drawer-eyebrow">
-                <span className="tag">{term.domainLabel}</span>
-                {resolvedDemo ? (
-                  <span className="tag tag-demo">
-                    {resolvedDemo.isPrimary ? '主沙盒' : '联动沙盒'}
-                  </span>
-                ) : null}
-              </div>
               <h2 id="drawer-term-title" className="drawer-title">
                 {stripMarkdown(term.zhName)}
               </h2>
+              <p className="drawer-meta">{drawerMetaParts.join(' · ')}</p>
               <p className="drawer-en">{term.enName}</p>
               <p className="drawer-nickname">大白话：{term.nickname}</p>
             </div>
@@ -209,7 +209,7 @@ export function TermDrawer({
                     </p>
                   </div>
                   {!resolvedDemo.isPrimary && resolvedDemo.focusAspect ? (
-                    <span className="tag tag-demo">
+                    <span className="demo-focus-meta">
                       聚焦切面：{resolvedDemo.focusAspect}
                     </span>
                   ) : null}
@@ -220,14 +220,7 @@ export function TermDrawer({
                   onInteracted={() => setInteractedNote(true)}
                 />
                 {interactedNote && masteryLevel === 'unseen' ? (
-                  <p
-                    style={{
-                      margin: '10px 0 0',
-                      fontSize: 12,
-                      color: 'var(--status-good)',
-                      fontWeight: 600,
-                    }}
-                  >
+                  <p className="drawer-interacted-note">
                     已体验交互变化，记得在顶部更新掌握度打卡。
                   </p>
                 ) : null}
@@ -334,14 +327,7 @@ export function TermDrawer({
               </div>
             ) : null}
 
-            <p
-              style={{
-                margin: '14px 0 0',
-                fontSize: 12,
-                color: 'var(--ink-muted)',
-                fontFamily: 'var(--font-mono)',
-              }}
-            >
+            <p className="drawer-source-ref">
               来源：{term.learnSource.file}#{term.learnSource.anchor}
             </p>
           </section>
@@ -354,63 +340,51 @@ export function TermDrawer({
             </h3>
 
             {term.promptUsages.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-muted)' }}>
+              <p className="drawer-empty-note">
                 暂未直接反链到战区发令卡行。
               </p>
             ) : (
               <div className="prompt-list">
-                {term.promptUsages.map((usage, idx) => (
-                  <article
-                    key={`${usage.warzoneId}-${usage.kind}-${idx}`}
-                    className="prompt-card"
-                  >
-                    <div className="prompt-meta">
-                      <span className="tag">{usage.warzoneLabel}</span>
-                      <span
-                        className={
-                          usage.kind === 'base' ? 'tag tag-demo' : 'tag'
-                        }
-                      >
-                        {usage.kind === 'base' ? '底座' : '选配'}
-                      </span>
-                      {usage.groupTitle ? (
-                        <span className="tag">{usage.groupTitle}</span>
-                      ) : null}
-                      {usage.optionTitle ? (
-                        <span className="tag">{usage.optionTitle}</span>
-                      ) : null}
-                    </div>
-                    {usage.note ? (
-                      <p className="prompt-note">{usage.note}</p>
-                    ) : null}
-                    <pre className="prompt-body">{usage.body}</pre>
-                    <button
-                      type="button"
-                      className={
-                        copyState.kind === 'copied' && copyState.idx === idx
-                          ? 'btn btn-accent'
-                          : 'btn btn-subtle'
-                      }
-                      onClick={() => void handleCopyPrompt(usage.body, idx)}
+                {term.promptUsages.map((usage, idx) => {
+                  const metaItems = [
+                    usage.warzoneLabel,
+                    usage.kind === 'base' ? '底座' : '选配',
+                    usage.groupTitle,
+                    usage.optionTitle,
+                  ].filter(Boolean);
+                  return (
+                    <article
+                      key={`${usage.warzoneId}-${usage.kind}-${idx}`}
+                      className="prompt-card"
                     >
-                      {copyState.kind === 'copied' && copyState.idx === idx
-                        ? '已复制'
-                        : '复制发令行'}
-                    </button>
-                    {copyState.kind === 'failed' && copyState.idx === idx ? (
-                      <span
-                        style={{
-                          marginLeft: 10,
-                          fontSize: 12,
-                          color: 'var(--status-bad)',
-                          fontWeight: 600,
-                        }}
-                      >
-                        复制失败，请手动选中复制
-                      </span>
-                    ) : null}
-                  </article>
-                ))}
+                      <p className="prompt-meta">{metaItems.join(' · ')}</p>
+                      {usage.note ? (
+                        <p className="prompt-note">{usage.note}</p>
+                      ) : null}
+                      <pre className="prompt-body">{usage.body}</pre>
+                      <div className="prompt-actions">
+                        <button
+                          type="button"
+                          className={
+                            copyState.kind === 'copied' && copyState.idx === idx
+                              ? 'btn btn-accent'
+                              : 'btn btn-subtle'
+                          }
+                          onClick={() => void handleCopyPrompt(usage.body, idx)}
+                        >
+                          {copyState.kind === 'copied' && copyState.idx === idx
+                            ? '已复制'
+                            : '复制发令行'}
+                        </button>
+                        {copyState.kind === 'failed' && copyState.idx === idx ? (
+                          <span className="drawer-copy-err">
+                            复制失败，请手动选中复制
+                          </span>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                })}
                 <span role="status" className="sr-only">
                   {copyState.kind === 'copied'
                     ? '已复制发令行'
@@ -431,14 +405,7 @@ export function TermDrawer({
 
             {referenceExcerpt ? (
               <>
-                <p
-                  style={{
-                    margin: '0 0 10px',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: 'var(--ink-secondary)',
-                  }}
-                >
+                <p className="drawer-ref-heading">
                   {referenceExcerpt.heading}
                 </p>
                 <MarkdownView
@@ -446,14 +413,7 @@ export function TermDrawer({
                   onNavigateTerm={onNavigateTerm}
                   knownTermIds={knownTermIds}
                 />
-                <p
-                  style={{
-                    margin: '12px 0 0',
-                    fontSize: 12,
-                    color: 'var(--ink-muted)',
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                >
+                <p className="drawer-source-ref">
                   参考源：{referenceExcerpt.file}#{referenceExcerpt.anchor}
                 </p>
               </>
@@ -474,14 +434,7 @@ export function TermDrawer({
                 </div>
                 {fallbackReference ? (
                   <>
-                    <p
-                      style={{
-                        margin: '0 0 8px',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        color: 'var(--ink-secondary)',
-                      }}
-                    >
+                    <p className="drawer-ref-heading">
                       {fallbackReference.heading}
                     </p>
                     <MarkdownView

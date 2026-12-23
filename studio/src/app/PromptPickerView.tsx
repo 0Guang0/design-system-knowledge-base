@@ -304,7 +304,7 @@ export function PromptPickerView({
       <div className="picker-intro">
         <div className="picker-intro-copy">
           <h2 className="picker-heading">战区发令卡拼装台</h2>
-          <p className="picker-sub">
+          <p className="picker-sub picker-lead">
             选定战区、填入主题并挑选互斥配置。实时预览区同步生成可复制发令卡，点击行内术语可随时打开四层详解。
           </p>
         </div>
@@ -562,7 +562,12 @@ export function PromptPickerView({
                         {row.badge}
                       </span>
                       {includeNotes && row.note && (
-                        <span className="picker-row-note">[{row.note}]</span>
+                        <>
+                          <span className="picker-row-sep" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="picker-row-note">{row.note}</span>
+                        </>
                       )}
                     </div>
                     <p className="picker-prompt-body">
