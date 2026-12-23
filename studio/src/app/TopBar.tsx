@@ -26,12 +26,19 @@ const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
   'bad-level': '备份中包含无效的掌握度等级值。',
 };
 
-export type WorkspaceView = 'explore' | 'picker' | 'tree';
+export type WorkspaceView =
+  | 'explore'
+  | 'picker'
+  | 'tree'
+  | 'critique'
+  | 'checklist';
 
 const WORKSPACE_TABS: readonly { id: WorkspaceView; label: string }[] = [
   { id: 'explore', label: '术语检索' },
   { id: 'picker', label: '发令卡拼装台' },
   { id: 'tree', label: '技能树路径' },
+  { id: 'critique', label: '挑刺实验室' },
+  { id: 'checklist', label: '项目验收单' },
 ];
 
 export interface TopBarProps {
@@ -72,10 +79,12 @@ export const TopBar = memo(function TopBar({
 
   const modalRef = useRef<HTMLDivElement>(null);
   const fileReadSeqRef = useRef(0);
+  const feedbackSeqRef = useRef(0);
 
   useEffect(() => {
     return () => {
       fileReadSeqRef.current += 1;
+      feedbackSeqRef.current += 1;
     };
   }, []);
 
@@ -88,13 +97,18 @@ export const TopBar = memo(function TopBar({
     [backupOpen, onExportJson]
   );
 
-  const closeBackup = useCallback(() => {
+  const resetBackupDialog = useCallback(() => {
     fileReadSeqRef.current += 1;
-    setBackupOpen(false);
+    feedbackSeqRef.current += 1;
     setImportText('');
     disarmReplace();
     setFeedback({ kind: 'idle' });
   }, [disarmReplace]);
+
+  const closeBackup = useCallback(() => {
+    resetBackupDialog();
+    setBackupOpen(false);
+  }, [resetBackupDialog]);
 
   useDialogA11y({
     open: backupOpen,
@@ -103,16 +117,15 @@ export const TopBar = memo(function TopBar({
   });
 
   function openBackup() {
-    fileReadSeqRef.current += 1;
-    setImportText('');
-    disarmReplace();
-    setFeedback({ kind: 'idle' });
+    resetBackupDialog();
     setBackupOpen(true);
   }
 
   async function handleCopyExport() {
+    const seq = ++feedbackSeqRef.current;
     const json = onExportJson();
     const copied = await copyText(json);
+    if (feedbackSeqRef.current !== seq) return;
     setFeedback(
       copied
         ? { kind: 'ok', message: '已复制 JSON 备份到剪贴板。' }
@@ -121,6 +134,7 @@ export const TopBar = memo(function TopBar({
   }
 
   function handleDownloadExport() {
+    feedbackSeqRef.current += 1;
     const json = onExportJson();
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -141,6 +155,7 @@ export const TopBar = memo(function TopBar({
     }
     if (file.size > MAX_IMPORT_BYTES) {
       fileReadSeqRef.current += 1;
+      feedbackSeqRef.current += 1;
       disarmReplace();
       setFeedback({
         kind: 'err',
@@ -150,10 +165,12 @@ export const TopBar = memo(function TopBar({
       return;
     }
     const seq = ++fileReadSeqRef.current;
+    feedbackSeqRef.current += 1;
     const reader = new FileReader();
     reader.onload = () => {
       if (fileReadSeqRef.current !== seq) return;
       if (typeof reader.result === 'string') {
+        feedbackSeqRef.current += 1;
         setImportText(reader.result);
         disarmReplace();
         setFeedback({
@@ -164,6 +181,7 @@ export const TopBar = memo(function TopBar({
     };
     reader.onerror = () => {
       if (fileReadSeqRef.current !== seq) return;
+      feedbackSeqRef.current += 1;
       setFeedback({ kind: 'err', message: '读取文件失败，请直接粘贴 JSON。' });
     };
     reader.readAsText(file, 'utf-8');
@@ -171,6 +189,7 @@ export const TopBar = memo(function TopBar({
   }
 
   function handleApplyImport() {
+    feedbackSeqRef.current += 1;
     if (!importText.trim()) {
       disarmReplace();
       setFeedback({ kind: 'err', message: '请先粘贴 JSON 内容或选择备份文件。' });
@@ -358,6 +377,7 @@ export const TopBar = memo(function TopBar({
                 placeholder='{"schemaVersion":1,"exportedAt":"...","records":{...}}'
                 value={importText}
                 onChange={(e) => {
+                  feedbackSeqRef.current += 1;
                   setImportText(e.target.value);
                   disarmReplace();
                   setFeedback({ kind: 'idle' });
@@ -371,6 +391,7 @@ export const TopBar = memo(function TopBar({
                     name="import-mode"
                     checked={importModeState === 'merge'}
                     onChange={() => {
+                      feedbackSeqRef.current += 1;
                       setImportModeState('merge');
                       setFeedback({ kind: 'idle' });
                     }}
@@ -383,6 +404,7 @@ export const TopBar = memo(function TopBar({
                     name="import-mode"
                     checked={importModeState !== 'merge'}
                     onChange={() => {
+                      feedbackSeqRef.current += 1;
                       setImportModeState('replace');
                       setFeedback({ kind: 'idle' });
                     }}

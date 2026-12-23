@@ -11,6 +11,7 @@ export {
   exportMasteryJson,
   importMasteryJson,
   loadMastery,
+  resolveStorage,
   setTermMastery,
   summarizeMastery,
 } from './lib/store';
