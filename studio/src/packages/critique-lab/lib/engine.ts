@@ -89,15 +89,10 @@ export function markCaseSolved(
   caseId: string,
   storage?: StorageAdapter,
 ): ReadonlySet<string> {
-  const next = new Set<string>();
-  for (const id of current) {
-    if (VALID_CASE_IDS.has(id)) {
-      next.add(id);
-    }
-  }
   if (!VALID_CASE_IDS.has(caseId)) {
-    return next;
+    return current;
   }
+  const next = new Set(current);
   next.add(caseId);
   persistSolvedIds(next, storage);
   return next;

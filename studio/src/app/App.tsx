@@ -23,10 +23,10 @@ import { ChecklistView } from './ChecklistView';
 import { CritiqueLabView } from './CritiqueLabView';
 import { stripMarkdown } from './markdown';
 import {
-  PromptPickerView,
   createInitialPickerDraft,
   type PickerDraft,
-} from './PromptPickerView';
+} from './pickerModel';
+import { PromptPickerView } from './PromptPickerView';
 import { SearchHero, type MasteryFilter } from './SearchHero';
 import { SkillTreeView } from './SkillTreeView';
 import { TermCardGrid, type StrippedTermText } from './TermCardGrid';

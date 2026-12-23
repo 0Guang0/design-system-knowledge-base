@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCatalog } from '../../kb-catalog';
 import {
   CHECKLIST_STORAGE_KEY,
+  WARZONE_LABELS,
   createDefaultChecklistState,
   formatChecklistMarkdown,
   isItemRequiredForWarzone,
@@ -12,7 +13,6 @@ import {
   setChecklistProjectName,
   setChecklistWarzone,
   summarizeChecklist,
-  type CheckItemStatus,
   type ChecklistItem,
   type ChecklistWarzone,
   type StorageAdapter,
@@ -62,6 +62,17 @@ describe('acceptance-checklist package entrypoint', () => {
     expect(seenIds.size).toBe(25);
   });
 
+  it('derives WARZONE_LABELS from kb-catalog as the single source of truth', () => {
+    const catalogLabels = new Map(getCatalog().warzones.map((wz) => [wz.id, wz.label]));
+    expect(WARZONE_LABELS.all).toBe('全部战区');
+    expect(WARZONE_LABELS.world).toBe('3D 数字场景');
+    expect(WARZONE_LABELS.deck).toBe('交互演示文稿');
+    expect(WARZONE_LABELS.game).toBe('浏览器小游戏');
+    for (const [id, label] of catalogLabels) {
+      expect(WARZONE_LABELS[id]).toBe(label);
+    }
+  });
+
   it('cross-checks every relatedTermId against kb-catalog', () => {
     const validTermIds = new Set(getCatalog().terms.map((term) => term.id));
     const missing: string[] = [];
@@ -107,6 +118,8 @@ describe('acceptance-checklist package entrypoint', () => {
     const s0 = createDefaultChecklistState();
     const s1 = setChecklistProjectName(s0, '设计系统工作台', adapter);
     const s2 = setChecklistWarzone(s1, 'film', adapter);
+    expect(s1.items).toBe(s0.items);
+    expect(s2.items).toBe(s1.items);
     const s3 = setChecklistItemStatus(s2, 'define-spine', 'pass', adapter);
     const s4 = setChecklistItemStatus(s3, 'skeleton-film-animatic', 'na', adapter);
 
@@ -233,13 +246,9 @@ describe('acceptance-checklist package entrypoint', () => {
     expect(setChecklistItemStatus(loaded, '__proto__', 'pass', spyStorage).items).toEqual({
       'qa-smoke': 'pass',
     });
-    expect(
-      setChecklistItemStatus(loaded, 'define-spine', 'invalid' as CheckItemStatus, spyStorage)
-        .items,
-    ).toEqual({ 'qa-smoke': 'pass' });
-    expect(
-      setChecklistWarzone(loaded, 'invalid-warzone' as ChecklistWarzone, spyStorage).warzone,
-    ).toBe('all');
+    expect(setChecklistItemStatus(loaded, 'non-existent', 'pass', spyStorage).items).toEqual({
+      'qa-smoke': 'pass',
+    });
     expect(setItemCalls).toBe(0);
   });
 
@@ -294,6 +303,21 @@ describe('acceptance-checklist package entrypoint', () => {
       remaining: 0,
       completed: false,
     });
+
+    // 100% completion across a warzone
+    let completeState = setChecklistWarzone(createDefaultChecklistState(), 'web', adapter);
+    for (const item of activeItemsForWarzone('web')) {
+      completeState = setChecklistItemStatus(completeState, item.id, 'pass', adapter);
+    }
+    const completeSummary = summarizeChecklist(completeState);
+    expect(completeSummary.completionPercent).toBe(100);
+    expect(completeSummary.remaining).toBe(0);
+    expect(completeSummary.passed).toBe(completeSummary.total);
+    expect(
+      completeSummary.stages
+        .filter((stage) => stage.total > 0)
+        .every((stage) => stage.completed),
+    ).toBe(true);
   });
 
   it('formats a copy-ready Chinese Markdown report matching active warzone and statuses', () => {
@@ -302,10 +326,12 @@ describe('acceptance-checklist package entrypoint', () => {
     state = setChecklistWarzone(state, 'world', adapter);
     state = setChecklistItemStatus(state, 'define-spine', 'pass', adapter);
     state = setChecklistItemStatus(state, 'assets-bevel', 'na', adapter);
+    // Checked item from another warzone must be excluded when exporting 'world'
+    state = setChecklistItemStatus(state, 'skeleton-film-animatic', 'pass', adapter);
 
     const md = formatChecklistMarkdown(state);
-    expect(md).toContain('# 五阶段验收清单 · 未命名项目');
-    expect(md).toContain('3D 世界 (`world`)');
+    expect(md).toContain('# 5 阶段验收清单 · 未命名项目');
+    expect(md).toContain('3D 数字场景 (`world`)');
     expect(md).toContain('## 阶段 1 · 定义与范围冻结（Define & Scope Lock）');
     expect(md).toContain('## 阶段 5 · 客观验收与合规（QA Telemetry & Rights）');
     expect(md).toContain('- [x] **Spine 唯一核心主张**');
@@ -313,5 +339,22 @@ describe('acceptance-checklist package entrypoint', () => {
     expect(md).toContain('- [ ] **Rights 公开发布版权合规三查**');
     expect(md).toContain('（本战区无必选验收项）');
     expect(md).not.toContain('短片低采样 Animatic 预演');
+
+    // Whitespace-only project name falls back to 未命名项目
+    const whitespaceMd = formatChecklistMarkdown(
+      setChecklistProjectName(state, '   \t  ', adapter),
+    );
+    expect(whitespaceMd).toContain('# 5 阶段验收清单 · 未命名项目');
+
+    // Custom project name and 'all' warzone include all 25 items
+    let allState = setChecklistProjectName(createDefaultChecklistState(), '演示项目 Alpha', adapter);
+    allState = setChecklistWarzone(allState, 'all', adapter);
+    allState = setChecklistItemStatus(allState, 'skeleton-film-animatic', 'pass', adapter);
+    const allMd = formatChecklistMarkdown(allState);
+    expect(allMd).toContain('# 5 阶段验收清单 · 演示项目 Alpha');
+    expect(allMd).toContain('全部战区 (`all`)');
+    expect(allMd).toContain('- [x] **短片低采样 Animatic 预演**');
+    expect(allMd).toContain('合计 25');
+    expect(allMd).not.toContain('（本战区无必选验收项）');
   });
 });

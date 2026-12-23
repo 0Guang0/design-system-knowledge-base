@@ -328,7 +328,7 @@ export const TopBar = memo(function TopBar({
             </div>
 
             <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)' }}>
-              进度默认保存在浏览器本地。导出 JSON 可在团队成员或不同设备间迁移；合并模式遵循“高熟练度胜出”。
+              术语掌握度记录默认保存在浏览器本地。导出/导入 JSON 仅覆盖<strong>术语掌握度记录</strong>（不含挑刺实验室与验收单进度）；合并模式遵循“高熟练度胜出”。
             </p>
 
             <div className="modal-section">
