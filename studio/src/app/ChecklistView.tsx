@@ -64,6 +64,7 @@ export function ChecklistView({
   const uid = useId();
   const projectInputId = `${uid}-project-name`;
   const statusRegionId = `${uid}-feedback`;
+  const manualCopyId = `${uid}-manual-copy`;
 
   const [state, setState] = useState<ChecklistState>(() => loadChecklistState());
   const [stageFilter, setStageFilter] = useState<'all' | StageId>('all');
@@ -78,6 +79,21 @@ export function ChecklistView({
       feedbackSeqRef.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    if (!confirmReset) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setFeedback(IDLE_FEEDBACK);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [confirmReset]);
 
   const summary = useMemo(
     () =>
@@ -100,6 +116,26 @@ export function ChecklistView({
   const hasAnyChecked = useMemo(
     () => Object.values(state.items).some((s) => s === 'pass' || s === 'na'),
     [state.items],
+  );
+  const otherWarzoneCheckedCount = useMemo(() => {
+    if (state.warzone === 'all') return 0;
+    let count = 0;
+    for (const stage of STAGES) {
+      for (const item of stage.items) {
+        const status = state.items[item.id];
+        if (
+          (status === 'pass' || status === 'na') &&
+          !isItemRequiredForWarzone(item, state.warzone)
+        ) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  }, [state.items, state.warzone]);
+  const manualCopyMarkdown = useMemo(
+    () => (feedback.kind === 'failed' ? formatChecklistMarkdown(state) : ''),
+    [feedback.kind, state],
   );
   const totalHiddenCount = useMemo(() => {
     if (state.warzone === 'all') return 0;
@@ -320,13 +356,12 @@ export function ChecklistView({
                   }`}
                   disabled={!hasAnyChecked}
                   onClick={handleResetClick}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape' && confirmReset) {
-                      setFeedback(IDLE_FEEDBACK);
-                    }
-                  }}
                 >
-                  {confirmReset ? '确认清空勾选' : '清空勾选'}
+                  {confirmReset
+                    ? otherWarzoneCheckedCount > 0
+                      ? `确认清空（含其他战区 ${otherWarzoneCheckedCount} 项）`
+                      : '确认清空勾选'
+                    : '清空勾选'}
                 </button>
 
                 {confirmReset ? (
@@ -373,6 +408,25 @@ export function ChecklistView({
             >
               {feedback.message}
             </p>
+
+            {feedback.kind === 'failed' ? (
+              <div className="checklist-manual-copy">
+                <label
+                  htmlFor={manualCopyId}
+                  className="checklist-manual-copy-label"
+                >
+                  剪贴板不可用，请手动全选复制下方 Markdown 验收报告：
+                </label>
+                <textarea
+                  id={manualCopyId}
+                  readOnly
+                  rows={6}
+                  className="checklist-manual-copy-textarea"
+                  value={manualCopyMarkdown}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </div>
+            ) : null}
           </div>
         </header>
 

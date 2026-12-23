@@ -345,6 +345,7 @@
   letter-spacing: -0.015em;
   color: var(--ink-primary);
   overflow-wrap: anywhere;
+  scroll-margin-top: 96px;
 }
 
 .critique-symptom {
@@ -844,6 +845,17 @@
   white-space: pre-wrap;
 }
 
+.critique-diff-locked {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-page);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
 /* ========== Measured Telemetry Metrics Strip ========== */
 .critique-metrics {
   margin-top: 18px;
@@ -1250,7 +1262,7 @@
   }
 
   .specimen-gestalt-bad-card {
-    padding: 16px;
+    padding: 24px;
   }
 
   .critique-metric-row {

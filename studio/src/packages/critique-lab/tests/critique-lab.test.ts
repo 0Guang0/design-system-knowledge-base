@@ -74,6 +74,25 @@ describe('critique-lab package entrypoint', () => {
     }
   });
 
+  it('interleaves defects and distractors rather than putting all defects first in every case', () => {
+    const cases = listCritiqueCases();
+    const allDefectsFirst = (options: readonly { isDefect: boolean }[]): boolean => {
+      let seenDistractor = false;
+      for (const option of options) {
+        if (!option.isDefect) {
+          seenDistractor = true;
+        } else if (seenDistractor) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    expect(cases.every((item) => allDefectsFirst(item.options))).toBe(false);
+    expect(cases.some((item) => item.options[0]?.isDefect === false)).toBe(true);
+    expect(cases.some((item) => item.options[0]?.isDefect === true)).toBe(true);
+  });
+
   it('scores perfect, partial, false-alarm, and empty selections accurately', () => {
     const item = listCritiqueCases().find((c) => c.id === 'genre-contrast');
     expect(item).toBeDefined();
@@ -115,6 +134,17 @@ describe('critique-lab package entrypoint', () => {
     expect(withFalseAlarm.falseAlarms).toEqual([firstDistractor]);
     expect(withFalseAlarm.score).toBe(defectIds.length - 1);
 
+    // More false alarms than hits -> score clamped to 0
+    const moreWrongThanRight = evaluateCritique(
+      item,
+      new Set([firstDefect, ...distractorIds]),
+    );
+    expect(distractorIds.length).toBeGreaterThan(1);
+    expect(moreWrongThanRight.perfect).toBe(false);
+    expect(moreWrongThanRight.hits).toEqual([firstDefect]);
+    expect(moreWrongThanRight.falseAlarms).toEqual(distractorIds);
+    expect(moreWrongThanRight.score).toBe(0);
+
     // Only distractors -> score clamped to 0
     const allWrong = evaluateCritique(item, new Set(distractorIds));
     expect(allWrong.perfect).toBe(false);
@@ -142,20 +172,17 @@ describe('critique-lab package entrypoint', () => {
     const afterTwo = markCaseSolved(afterOne, 'game-timestep-feel', adapter);
     expect(loadSolvedCaseIds(adapter)).toEqual(new Set(['gestalt-overflow', 'game-timestep-feel']));
 
-    // Unknown IDs are not added
+    // Unknown IDs are ignored and return the current set unchanged
     const afterInvalid = markCaseSolved(afterTwo, 'bogus-id', adapter);
+    expect(afterInvalid).toBe(afterTwo);
     expect(afterInvalid).toEqual(new Set(['gestalt-overflow', 'game-timestep-feel']));
 
-    // markCaseSolved strips stale/unknown IDs from current before persisting and is idempotent
-    const afterClean = markCaseSolved(
-      new Set(['hit-cls', 'stale-id', '__proto__']),
-      'hit-cls',
-      adapter,
-    );
-    expect([...afterClean]).toEqual(['hit-cls']);
-    expect(JSON.parse(data.get(CRITIQUE_STORAGE_KEY) ?? 'null')).toEqual(['hit-cls']);
+    // Re-marking an already solved case is idempotent
+    const afterIdempotent = markCaseSolved(afterTwo, 'gestalt-overflow', adapter);
+    expect(afterIdempotent).toEqual(new Set(['gestalt-overflow', 'game-timestep-feel']));
+    expect(loadSolvedCaseIds(adapter)).toEqual(new Set(['gestalt-overflow', 'game-timestep-feel']));
 
-    // Stale IDs, duplicates, dangerous keys, and non-string items in storage are dropped/deduped on load
+    // Stale IDs, duplicates, dangerous keys, and non-string items in storage are dropped/deduped at the load boundary
     data.set(
       CRITIQUE_STORAGE_KEY,
       JSON.stringify([
@@ -170,7 +197,13 @@ describe('critique-lab package entrypoint', () => {
         null,
       ]),
     );
-    expect([...loadSolvedCaseIds(adapter)]).toEqual(['gestalt-overflow', 'hit-cls']);
+    const loadedClean = loadSolvedCaseIds(adapter);
+    expect([...loadedClean]).toEqual(['gestalt-overflow', 'hit-cls']);
+    const afterRoundTrip = markCaseSolved(loadedClean, '3d-pbr-api', adapter);
+    expect(loadSolvedCaseIds(adapter)).toEqual(
+      new Set(['gestalt-overflow', 'hit-cls', '3d-pbr-api']),
+    );
+    expect(afterRoundTrip).toEqual(new Set(['gestalt-overflow', 'hit-cls', '3d-pbr-api']));
 
     // Corrupt / non-array JSON returns empty set
     for (const bad of ['{invalid', 'null', '{}', '"str"']) {

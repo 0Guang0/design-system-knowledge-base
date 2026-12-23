@@ -1,4 +1,4 @@
-import type { WarzoneId } from '../../kb-catalog';
+import { getCatalog, type WarzoneId } from '../../kb-catalog';
 
 export type StageId = 'define' | 'skeleton' | 'assets' | 'motion' | 'qa';
 
@@ -24,13 +24,15 @@ export interface ChecklistStage {
   readonly items: readonly ChecklistItem[];
 }
 
+const catalogWarzoneLabels = new Map(getCatalog().warzones.map((wz) => [wz.id, wz.label]));
+
 export const WARZONE_LABELS: Record<ChecklistWarzone, string> = {
   all: '全部战区',
-  web: '交互网页',
-  world: '3D 世界',
-  film: '影视短片',
-  deck: '交互演示',
-  game: '可玩小游戏',
+  web: catalogWarzoneLabels.get('web') ?? 'web',
+  world: catalogWarzoneLabels.get('world') ?? 'world',
+  film: catalogWarzoneLabels.get('film') ?? 'film',
+  deck: catalogWarzoneLabels.get('deck') ?? 'deck',
+  game: catalogWarzoneLabels.get('game') ?? 'game',
 };
 
 const ALL_WARZONES: readonly WarzoneId[] = ['web', 'world', 'film', 'deck', 'game'];
@@ -283,7 +285,7 @@ const CHECKLIST_STAGES: readonly ChecklistStage[] = [
   },
 ];
 
-const VALID_ITEM_IDS: ReadonlySet<string> = new Set(
+export const VALID_ITEM_IDS: ReadonlySet<string> = new Set(
   CHECKLIST_STAGES.flatMap((stage) => stage.items.map((item) => item.id)),
 );
 
@@ -296,8 +298,4 @@ export function isItemRequiredForWarzone(item: ChecklistItem, warzone: Checklist
     return true;
   }
   return item.requiredFor.includes(warzone);
-}
-
-export function getValidChecklistItemIds(): ReadonlySet<string> {
-  return VALID_ITEM_IDS;
 }

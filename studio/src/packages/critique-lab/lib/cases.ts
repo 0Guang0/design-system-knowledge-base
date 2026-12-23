@@ -83,20 +83,6 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
     ],
     options: [
       {
-        id: 'padding-gt-gap',
-        label: '卡片 padding: 28px 大于网格 gap: 12px，违反格式塔亲密性',
-        isDefect: true,
-        explanation:
-          '当内边距大于组间间距时，相邻卡片里的元素反而比同卡元素更靠近，视觉分组彻底失效；硬指标要求 padding <= 20px 且严格小于 gap >= 32px。',
-      },
-      {
-        id: 'fixed-1280-width',
-        label: '主容器写死 width: 1280px 且无 < 768px 单列折叠断点',
-        isDefect: true,
-        explanation:
-          '实验 A1 在 390×844 下 scrollWidth 达到 1280px，产生 890px 横向截断；必须改用 max-width + clamp() 内边距并在 < 768px 折叠为 1fr。',
-      },
-      {
         id: 'max-width-1240',
         label: '使用 max-width: 1240px 配合 minmax(0, 1fr) 弹性轨道',
         isDefect: false,
@@ -104,11 +90,25 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           '这是合规做法：max-width 限制超宽屏行宽，minmax(0, 1fr) 允许网格子项正常收缩而不会撑破视口。',
       },
       {
+        id: 'padding-gt-gap',
+        label: '卡片 padding: 28px 大于网格 gap: 12px，违反格式塔亲密性',
+        isDefect: true,
+        explanation:
+          '当内边距大于组间间距时，相邻卡片里的元素反而比同卡元素更靠近，视觉分组彻底失效；硬指标要求 padding <= 20px 且严格小于 gap >= 32px。',
+      },
+      {
         id: 'clamp-block-rhythm',
         label: '板块垂直留白使用 padding-block: clamp(48px, 8vh, 96px)',
         isDefect: false,
         explanation:
           '这是合规做法：使用 clamp() 配合 8px 基准倍数能在桌面与移动端保持一致的垂直节律，不会引发溢出。',
+      },
+      {
+        id: 'fixed-1280-width',
+        label: '主容器写死 width: 1280px 且无 < 768px 单列折叠断点',
+        isDefect: true,
+        explanation:
+          '实验 A1 在 390×844 下 scrollWidth 达到 1280px，产生 890px 横向截断；必须改用 max-width + clamp() 内边距并在 < 768px 折叠为 1fr。',
       },
     ],
     adjudication:
@@ -145,6 +145,13 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
     ],
     options: [
       {
+        id: 'role-based-radius',
+        label: '按角色区分圆角：输入框 4px、按钮 6px、卡片 12px',
+        isDefect: false,
+        explanation:
+          '这是合规做法：角色化圆角能建立清晰的控件层级，避免全站统一定死 16px 导致的廉价感。',
+      },
+      {
         id: 'mixed-genres',
         label: '同屏混搭 Neubrutalism 粗黑框与 Glassmorphism 磨砂及紫蓝霓虹',
         isDefect: true,
@@ -159,25 +166,18 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           'WCAG 2.1 要求 < 18px 正文与辅助标注对比度 >= 4.5:1；暗色基底应选用带冷灰海拔台阶的 #0E0F12 -> #16181D -> #1D2027。',
       },
       {
-        id: 'heavy-scanline-grain',
-        label: '叠加 0.08 不透明度的 45° 斜纹扫描线',
-        isDefect: true,
-        explanation:
-          '实测 A3 的 0.08 斜纹会导致背景脏乱并拉低有效文字对比度；静态 feTurbulence 微颗粒必须控制在 0.02~0.03。',
-      },
-      {
-        id: 'role-based-radius',
-        label: '按角色区分圆角：输入框 4px、按钮 6px、卡片 12px',
-        isDefect: false,
-        explanation:
-          '这是合规做法：角色化圆角能建立清晰的控件层级，避免全站统一定死 16px 导致的廉价感。',
-      },
-      {
         id: 'tabular-mono-metrics',
         label: '指标数字使用 ui-monospace 与 tabular-nums 等宽排印',
         isDefect: false,
         explanation:
           '这是合规做法：等宽数字能防止数值刷新时宽度抖动，属于 Precision Dark 的标准排版配置。',
+      },
+      {
+        id: 'heavy-scanline-grain',
+        label: '叠加 0.08 不透明度的 45° 斜纹扫描线',
+        isDefect: true,
+        explanation:
+          '实测 A3 的 0.08 斜纹会导致背景脏乱并拉低有效文字对比度；静态 feTurbulence 微颗粒必须控制在 0.02~0.03。',
       },
     ],
     adjudication:
@@ -221,6 +221,13 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           '所有 button/a/input 命中面积必须 >= 44×44px，否则在触屏设备上会出现严重误触与无障碍违规。',
       },
       {
+        id: 'ease-out-expo',
+        label: '按钮微交互使用 cubic-bezier(0.22, 1, 0.36, 1) 与 280ms 时长',
+        isDefect: false,
+        explanation:
+          '这是合规做法：落在 250ms~450ms 标准微交互区间内，起动利落、收尾柔和，符合 A2 基准参数。',
+      },
+      {
         id: 'animate-layout-props',
         label: ':hover 动画修改 margin-top 与 height 引发 CLS 与每帧重排',
         isDefect: true,
@@ -233,13 +240,6 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
         isDefect: true,
         explanation:
           '移除默认焦点框且无替代样式会彻底破坏键盘导航可用性；必须显式声明高对比 :focus-visible 外框。',
-      },
-      {
-        id: 'ease-out-expo',
-        label: '按钮微交互使用 cubic-bezier(0.22, 1, 0.36, 1) 与 280ms 时长',
-        isDefect: false,
-        explanation:
-          '这是合规做法：落在 250ms~450ms 标准微交互区间内，起动利落、收尾柔和，符合 A2 基准参数。',
       },
     ],
     adjudication:
@@ -292,18 +292,18 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           '金属没有环境贴图反射会直接暗部死黑，纯常数 roughness 会带来塑料感；需接入程序化 CanvasTexture roughnessMap 与 PMREM 环境光。',
       },
       {
-        id: 'removed-pcf-soft',
-        label: '调用 r186 已废弃并在 r187 移除警告的 THREE.PCFSoftShadowMap',
-        isDefect: true,
-        explanation:
-          'three@0.187.0 运行时会强制回写为 PCFShadowMap 并打印警告；规范写法是直接使用 THREE.PCFShadowMap 并校准 bias/normalBias。',
-      },
-      {
         id: 'aces-filmic',
         label: '启用 THREE.ACESFilmicToneMapping（曝光度 1.0~1.1）',
         isDefect: false,
         explanation:
           '这是合规做法：ACES 色调映射能自然滚降高光过曝区间，让金属与布光层次保持真实。',
+      },
+      {
+        id: 'removed-pcf-soft',
+        label: '调用 r186 已废弃并在 r187 移除警告的 THREE.PCFSoftShadowMap',
+        isDefect: true,
+        explanation:
+          'three@0.187.0 运行时会强制回写为 PCFShadowMap 并打印警告；规范写法是直接使用 THREE.PCFShadowMap 并校准 bias/normalBias。',
       },
     ],
     adjudication:
@@ -349,18 +349,18 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           'tier4 实测 Draw Calls 飙升至 265（3.44×）、三角面 164,306（3.01×），SW 仅 1.8 FPS 且 JS 提交 19.89ms 突破 16.7ms 红线；BokehPass 还会糊掉硬表面边缘。',
       },
       {
-        id: 'autoreset-true-trap',
-        label: '保持默认 renderer.info.autoReset = true 统计 EffectComposer 批次',
-        isDefect: true,
-        explanation:
-          '默认 autoReset 会在最后一个 OutputPass 全屏四边形绘制时清零前序计数，导致监控端读出虚假的 drawCalls: 1（如 A3 样本）。',
-      },
-      {
         id: 'offline-bake-ao',
         label: '静态间接光与 AO 改由 Blender 离线烘焙以替代实时 SSAO',
         isDefect: false,
         explanation:
           '这是合规做法：Light Baking 以零运行时 Pass 开销保留静态阴影遮蔽层次，避免几何重绘翻倍。',
+      },
+      {
+        id: 'autoreset-true-trap',
+        label: '保持默认 renderer.info.autoReset = true 统计 EffectComposer 批次',
+        isDefect: true,
+        explanation:
+          '默认 autoReset 会在最后一个 OutputPass 全屏四边形绘制时清零前序计数，导致监控端读出虚假的 drawCalls: 1（如 A3 样本）。',
       },
       {
         id: 'dpr-cap-two',
@@ -406,6 +406,13 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
     ],
     options: [
       {
+        id: 'inline-procedural',
+        label: '使用全量内联脚本 + 程序化几何与 CanvasTexture 交付',
+        isDefect: false,
+        explanation:
+          '这是合规做法：实验 C1b 验证纯内联 WebGL2 在 file:// 下可实现 0 Error、0 失败请求、60 FPS 秒开。',
+      },
+      {
         id: 'file-importmap-external',
         label: '在 file:// 单文件中使用相对 importmap 与外部 .drc/.ktx2 资产',
         isDefect: true,
@@ -418,13 +425,6 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
         isDefect: true,
         explanation:
           '违反浏览器自动播放策略与交互音频规范；必须在首次用户手势后创建/resume 并平滑淡入，同时提供 >= 44×44px 静音开关。',
-      },
-      {
-        id: 'inline-procedural',
-        label: '使用全量内联脚本 + 程序化几何与 CanvasTexture 交付',
-        isDefect: false,
-        explanation:
-          '这是合规做法：实验 C1b 验证纯内联 WebGL2 在 file:// 下可实现 0 Error、0 失败请求、60 FPS 秒开。',
       },
       {
         id: 'local-wasm-fallback',
@@ -470,6 +470,13 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
     ],
     options: [
       {
+        id: 'tsl-ssao-half-res',
+        label: 'TSL 中使用 ssao 默认 resolutionScale = 0.5 并乘以 .r 通道',
+        isDefect: false,
+        explanation:
+          '这是合规做法：符合 three/tsl 中 SSAONode.js 的默认半分辨率接口约定，能控制全屏开销。',
+      },
+      {
         id: 'mix-webgpu-webgl2-api',
         label: 'three/webgpu 混用 EffectComposer、Sky、Water 与弃用的 PostProcessing',
         isDefect: true,
@@ -489,13 +496,6 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
         isDefect: true,
         explanation:
           '极小 near 会大幅压缩远端深度缓冲精度，配合 0m 共面贴合必发严重 Z-fighting；需保证 offset >= 0.002m、near >= 0.1 且 far / near <= 2000。',
-      },
-      {
-        id: 'tsl-ssao-half-res',
-        label: 'TSL 中使用 ssao 默认 resolutionScale = 0.5 并乘以 .r 通道',
-        isDefect: false,
-        explanation:
-          '这是合规做法：符合 three/tsl 中 SSAONode.js 的默认半分辨率接口约定，能控制全屏开销。',
       },
     ],
     adjudication:
@@ -541,11 +541,11 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           '未钳位 deltaTime 与固定步长会导致不同刷新率屏幕跑速和跳跃高度完全不一致；必须使用 const dt = Math.min(rawDt, 0.05) + 1/60s 固定步长累加器。',
       },
       {
-        id: '120-individual-meshes',
-        label: '循环创建 120 个独立树木 Mesh 未做实例化合批',
-        isDefect: true,
+        id: 'graybox-restart-loop',
+        label: '先跑通 1 关灰盒 Core Loop 并提供一键 Restart',
+        isDefect: false,
         explanation:
-          '实验 D 实测未合批 351 DC，改为 InstancedMesh 后降至 14 DC（降幅 96%）；同类静态网格 > 10 个必须合批。',
+          '这是合规做法：符合 Skeleton Before Polish 原则，先验证可玩性与重开闭环再叠加材质与音效。',
       },
       {
         id: 'no-coyote-buffer',
@@ -555,11 +555,11 @@ export const CRITIQUE_CASES: readonly CritiqueCase[] = [
           '纯像素级判定会让玩家觉得按键“吞帧”；加入 100ms Coyote Time 与 Input Buffering 才能达成可响应的平台跳跃手感。',
       },
       {
-        id: 'graybox-restart-loop',
-        label: '先跑通 1 关灰盒 Core Loop 并提供一键 Restart',
-        isDefect: false,
+        id: '120-individual-meshes',
+        label: '循环创建 120 个独立树木 Mesh 未做实例化合批',
+        isDefect: true,
         explanation:
-          '这是合规做法：符合 Skeleton Before Polish 原则，先验证可玩性与重开闭环再叠加材质与音效。',
+          '实验 D 实测未合批 351 DC，改为 InstancedMesh 后降至 14 DC（降幅 96%）；同类静态网格 > 10 个必须合批。',
       },
     ],
     adjudication:

@@ -42,7 +42,8 @@
   --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Songti SC',
     'STSong', 'Noto Serif CJK SC', Georgia, serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas,
-    'Liberation Mono', 'Courier New', monospace;
+    'Liberation Mono', 'Courier New', monospace, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
 }
 
 [data-theme='precision-dark'] {

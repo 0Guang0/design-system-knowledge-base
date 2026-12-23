@@ -1,7 +1,7 @@
 import { resolveStorage, type StorageAdapter } from '../../mastery';
 import {
+  VALID_ITEM_IDS,
   WARZONE_LABELS,
-  getValidChecklistItemIds,
   isItemRequiredForWarzone,
   listChecklistStages,
   type CheckItemStatus,
@@ -34,8 +34,6 @@ export interface ChecklistSummary {
 }
 
 export const CHECKLIST_STORAGE_KEY = 'dsk_studio_checklist_v1';
-
-const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const STATUS_MARKERS: Record<CheckItemStatus, string> = {
   pass: '[x]',
@@ -85,11 +83,10 @@ export function loadChecklistState(storage?: StorageAdapter): ChecklistState {
     const projectName = typeof parsed.projectName === 'string' ? parsed.projectName : '';
     const warzone: ChecklistWarzone = isChecklistWarzone(parsed.warzone) ? parsed.warzone : 'all';
     const items: Record<string, CheckItemStatus> = {};
-    const validItemIds = getValidChecklistItemIds();
 
     if (isRecord(parsed.items)) {
       for (const [itemId, status] of Object.entries(parsed.items)) {
-        if (DANGEROUS_KEYS.has(itemId) || !validItemIds.has(itemId)) {
+        if (!VALID_ITEM_IDS.has(itemId)) {
           continue;
         }
         if (isCheckItemStatus(status)) {
@@ -110,11 +107,7 @@ export function setChecklistItemStatus(
   status: CheckItemStatus,
   storage?: StorageAdapter,
 ): ChecklistState {
-  if (
-    DANGEROUS_KEYS.has(itemId) ||
-    !getValidChecklistItemIds().has(itemId) ||
-    !isCheckItemStatus(status)
-  ) {
+  if (!VALID_ITEM_IDS.has(itemId)) {
     return state;
   }
 
@@ -134,14 +127,10 @@ export function setChecklistWarzone(
   warzone: ChecklistWarzone,
   storage?: StorageAdapter,
 ): ChecklistState {
-  if (!isChecklistWarzone(warzone)) {
-    return state;
-  }
-
   const next: ChecklistState = {
     ...state,
     warzone,
-    items: { ...state.items },
+    items: state.items,
   };
   saveChecklistState(next, storage);
   return next;
@@ -155,7 +144,7 @@ export function setChecklistProjectName(
   const next: ChecklistState = {
     ...state,
     projectName,
-    items: { ...state.items },
+    items: state.items,
   };
   saveChecklistState(next, storage);
   return next;
@@ -249,7 +238,7 @@ export function formatChecklistMarkdown(state: ChecklistState): string {
   const warzoneLabel = WARZONE_LABELS[state.warzone];
 
   const lines: string[] = [
-    `# 五阶段验收清单 · ${displayName}`,
+    `# 5 阶段验收清单 · ${displayName}`,
     '',
     `- **战区筛选**：${warzoneLabel} (\`${state.warzone}\`)`,
     `- **完成进度**：${summary.completionPercent}%（已通过 ${summary.passed} / 不适用 ${summary.na} / 待办 ${summary.remaining} / 合计 ${summary.total}）`,

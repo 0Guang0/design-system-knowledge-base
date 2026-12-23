@@ -11,6 +11,7 @@ import {
   type CritiqueOption,
   type WarzoneId,
 } from '../packages/critique-lab';
+import { getCatalog } from '../packages/kb-catalog';
 import type { MasteryLevel } from '../packages/mastery';
 import { copyText } from './copy';
 import { MASTERY_SHORT_LABELS } from './masteryLabels';
@@ -29,7 +30,7 @@ type ResetState = 'idle' | 'confirm' | 'cleared';
 type RoundPhase =
   | { kind: 'idle' }
   | { kind: 'peeked' }
-  | { kind: 'submitted'; evaluation: CritiqueEvaluation };
+  | { kind: 'submitted'; evaluation: CritiqueEvaluation; dirty: boolean };
 
 const ALL_CASES = listCritiqueCases();
 
@@ -46,37 +47,33 @@ const FILTER_ORDER: readonly CategoryFilter[] = [
   'perf-delivery',
 ];
 
-const WARZONE_LABELS: Readonly<Record<WarzoneId, string>> = {
-  web: 'Web',
-  world: 'World',
-  film: 'Film',
-  deck: 'Deck',
-  game: 'Game',
-};
+const WARZONE_LABELS = Object.fromEntries(
+  getCatalog().warzones.map((wz) => [wz.id, wz.label])
+) as Readonly<Record<WarzoneId, string>>;
 
 function getOptionVerdict(
   option: CritiqueOption,
-  selected: boolean
+  evaluation: CritiqueEvaluation
 ): {
   tag: string;
   cardClass: string;
   tagClass: string;
 } {
-  if (option.isDefect && selected) {
+  if (evaluation.hits.includes(option.id)) {
     return {
       tag: '命中红线',
       cardClass: 'is-verdict-hit',
       tagClass: 'is-hit',
     };
   }
-  if (option.isDefect && !selected) {
+  if (evaluation.missed.includes(option.id)) {
     return {
       tag: '漏选红线',
       cardClass: 'is-verdict-miss',
       tagClass: 'is-miss',
     };
   }
-  if (!option.isDefect && selected) {
+  if (evaluation.falseAlarms.includes(option.id)) {
     return {
       tag: '误判干扰项',
       cardClass: 'is-verdict-false',
@@ -90,16 +87,18 @@ function getOptionVerdict(
   };
 }
 
-interface CritiqueStagePreviewProps {
+export interface CritiqueStagePreviewProps {
   item: CritiqueCase;
   stageMode: StageMode;
+  revealAfter: boolean;
   clsSimulated: boolean;
   onToggleClsSimulated: () => void;
 }
 
-function CritiqueStagePreview({
+export function CritiqueStagePreview({
   item,
   stageMode,
+  revealAfter,
   clsSimulated,
   onToggleClsSimulated,
 }: CritiqueStagePreviewProps) {
@@ -286,7 +285,13 @@ function CritiqueStagePreview({
               <div className="critique-diff-label">
                 <span>修复 Prompt (After)</span>
               </div>
-              <p className="critique-diff-text">{item.fixedPrompt}</p>
+              {revealAfter ? (
+                <p className="critique-diff-text">{item.fixedPrompt}</p>
+              ) : (
+                <p className="critique-diff-locked">
+                  提交诊断、查看解析或切换「修复后对照」以解锁完整修正指令
+                </p>
+              )}
             </article>
           </div>
         );
@@ -374,7 +379,7 @@ export function CritiqueLabView({
 
   const copySeqRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
-  const resetTimerRef = useRef<number | null>(null);
+  const caseHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     return () => {
@@ -382,11 +387,23 @@ export function CritiqueLabView({
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-      }
     };
   }, []);
+
+  useEffect(() => {
+    if (resetState !== 'confirm') {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setResetState('idle');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [resetState]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<CategoryFilter, number> = {
@@ -415,10 +432,6 @@ export function CritiqueLabView({
 
   const clearResetUi = () => {
     setResetState('idle');
-    if (resetTimerRef.current !== null) {
-      window.clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = null;
-    }
   };
 
   const resetRoundState = () => {
@@ -454,6 +467,18 @@ export function CritiqueLabView({
     clearResetUi();
     setActiveCaseId(caseId);
     resetRoundState();
+    if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+      const prefersReduced =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const behavior: ScrollBehavior = prefersReduced ? 'auto' : 'smooth';
+      window.requestAnimationFrame(() => {
+        const headingEl = caseHeadingRef.current;
+        if (!headingEl) return;
+        headingEl.scrollIntoView({ behavior, block: 'start' });
+        headingEl.focus({ preventScroll: true });
+      });
+    }
   };
 
   const handleToggleOption = (optionId: string) => {
@@ -466,7 +491,9 @@ export function CritiqueLabView({
       }
       return next;
     });
-    setRoundPhase((prev) => (prev.kind === 'submitted' ? { kind: 'idle' } : prev));
+    setRoundPhase((prev) =>
+      prev.kind === 'submitted' ? { ...prev, dirty: true } : prev
+    );
   };
 
   const handleResetOptions = () => {
@@ -480,7 +507,7 @@ export function CritiqueLabView({
     }
     clearResetUi();
     const result = evaluateCritique(activeCase, selectedIds);
-    setRoundPhase({ kind: 'submitted', evaluation: result });
+    setRoundPhase({ kind: 'submitted', evaluation: result, dirty: false });
     if (result.perfect) {
       const nextSolved = markCaseSolved(solvedIds, activeCase.id);
       setSolvedIds(nextSolved);
@@ -493,18 +520,7 @@ export function CritiqueLabView({
     }
     if (resetState !== 'confirm') {
       setResetState('confirm');
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-      }
-      resetTimerRef.current = window.setTimeout(() => {
-        setResetState((prev) => (prev === 'confirm' ? 'idle' : prev));
-        resetTimerRef.current = null;
-      }, 6000);
       return;
-    }
-    if (resetTimerRef.current !== null) {
-      window.clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = null;
     }
     const nextSolved = resetCritiqueProgress();
     setSolvedIds(nextSolved);
@@ -530,8 +546,11 @@ export function CritiqueLabView({
   const activeSolved = activeCase ? solvedIds.has(activeCase.id) : false;
   const evaluation =
     roundPhase.kind === 'submitted' ? roundPhase.evaluation : null;
+  const evaluationDirty =
+    roundPhase.kind === 'submitted' && roundPhase.dirty;
   const adjudicationPeeked = roundPhase.kind === 'peeked';
   const showAdjudication = roundPhase.kind !== 'idle';
+  const revealAfter = stageMode === 'after' || roundPhase.kind !== 'idle';
   const confirmReset = resetState === 'confirm';
   const resetNotice = resetState === 'cleared' ? '已清空全部攻克记录' : '';
 
@@ -568,6 +587,16 @@ export function CritiqueLabView({
             >
               {confirmReset ? '确认清空记录' : '清空记录'}
             </button>
+
+            {confirmReset ? (
+              <button
+                type="button"
+                className="critique-btn critique-btn-subtle"
+                onClick={clearResetUi}
+              >
+                取消
+              </button>
+            ) : null}
 
             <span
               className={resetNotice ? 'critique-copy-feedback' : 'sr-only'}
@@ -672,7 +701,13 @@ export function CritiqueLabView({
                   </div>
                 </div>
 
-                <h2 className="critique-case-heading">{activeCase.title}</h2>
+                <h2
+                  ref={caseHeadingRef}
+                  tabIndex={-1}
+                  className="critique-case-heading"
+                >
+                  {activeCase.title}
+                </h2>
                 <p className="critique-symptom">{activeCase.symptomSummary}</p>
 
                 <div className="critique-toggle-row">
@@ -718,6 +753,7 @@ export function CritiqueLabView({
               <CritiqueStagePreview
                 item={activeCase}
                 stageMode={stageMode}
+                revealAfter={revealAfter}
                 clsSimulated={clsSimulated}
                 onToggleClsSimulated={() => setClsSimulated((prev) => !prev)}
               />
@@ -740,7 +776,7 @@ export function CritiqueLabView({
                     const checked = selectedIds.has(option.id);
                     const verdict =
                       evaluation !== null
-                        ? getOptionVerdict(option, checked)
+                        ? getOptionVerdict(option, evaluation)
                         : null;
                     const inputId = `critique-opt-${activeCase.id}-${option.id}`;
                     return (
@@ -839,7 +875,9 @@ export function CritiqueLabView({
                           ? '全部命中！已标记攻克'
                           : `命中 ${evaluation.hits.length} / ${evaluation.maxScore} 项，漏选 ${evaluation.missed.length} 项，误判 ${evaluation.falseAlarms.length} 项`}
                       </span>
-                      {!evaluation.perfect ? (
+                      {evaluationDirty ? (
+                        <span>已调整勾选，点击「提交诊断」重新判分</span>
+                      ) : !evaluation.perfect ? (
                         <span>核对上方解析后可直接调整勾选重交</span>
                       ) : null}
                     </>
