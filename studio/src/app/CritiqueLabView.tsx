@@ -178,7 +178,6 @@ export function CritiqueStagePreview({
         ) : (
           <div className="specimen-genre-good" aria-label="修复态 Precision Dark 高对比示例">
             <div className="specimen-genre-good-panel">
-              <p className="specimen-genre-good-eyebrow">Precision Dark · 单一流派</p>
               <p className="specimen-genre-good-title">精密控制台 · 修复态</p>
               <p className="specimen-genre-good-text">
                 锁死 #0E0F12 → #16181D 海拔台阶与 1px rgba(255,255,255,0.10) 发丝线，单支琥珀强调色保证阅读层次清晰。
@@ -311,8 +310,8 @@ export function CritiqueStagePreview({
         <h3 className="critique-stage-box-title">
           {isBadUi
             ? isBefore
-              ? '实时翻车沙盒 · Before'
-              : '实时修复沙盒 · After'
+              ? '实时翻车沙盒 · 翻车态'
+              : '实时修复沙盒 · 修复态'
             : 'Before / After Prompt 对照'}
         </h3>
         <span
@@ -662,13 +661,17 @@ export function CritiqueLabView({
                         >
                           {CATEGORY_LABELS[item.category]}
                         </span>
+                        <span className="critique-meta-sep" aria-hidden="true">·</span>
                         <span className="critique-badge critique-badge-warzone">
                           {WARZONE_LABELS[item.warzone]}
                         </span>
                         {isSolved ? (
-                          <span className="critique-badge critique-badge-solved">
-                            ✓ 已攻克
-                          </span>
+                          <>
+                            <span className="critique-meta-sep" aria-hidden="true">·</span>
+                            <span className="critique-badge critique-badge-solved">
+                              ✓ 已攻克
+                            </span>
+                          </>
                         ) : null}
                       </div>
                       <span className="critique-case-title">{item.title}</span>
@@ -687,16 +690,21 @@ export function CritiqueLabView({
                     >
                       {CATEGORY_LABELS[activeCase.category]}
                     </span>
+                    <span className="critique-meta-sep" aria-hidden="true">·</span>
                     <span className="critique-badge critique-badge-warzone">
                       {WARZONE_LABELS[activeCase.warzone]}
                     </span>
+                    <span className="critique-meta-sep" aria-hidden="true">·</span>
                     <span className="critique-badge critique-badge-source">
                       {activeCase.referenceSource}
                     </span>
                     {activeSolved ? (
-                      <span className="critique-badge critique-badge-solved">
-                        ✓ 已攻克
-                      </span>
+                      <>
+                        <span className="critique-meta-sep" aria-hidden="true">·</span>
+                        <span className="critique-badge critique-badge-solved">
+                          ✓ 已攻克
+                        </span>
+                      </>
                     ) : null}
                   </div>
                 </div>
@@ -724,7 +732,7 @@ export function CritiqueLabView({
                       aria-pressed={stageMode === 'before'}
                       onClick={() => setStageMode('before')}
                     >
-                      翻车态 (Before)
+                      翻车态
                     </button>
                     <button
                       type="button"
@@ -734,7 +742,7 @@ export function CritiqueLabView({
                       aria-pressed={stageMode === 'after'}
                       onClick={() => setStageMode('after')}
                     >
-                      修复态 (After)
+                      修复态
                     </button>
                   </div>
 
@@ -913,7 +921,7 @@ export function CritiqueLabView({
                   <div className="critique-code-block">
                     <div className="critique-code-bar">
                       <span className="critique-code-label">
-                        fixedPrompt · 可直接复用
+                        修复指令 · 可直接复用
                       </span>
                       <div className="critique-actions">
                         <span

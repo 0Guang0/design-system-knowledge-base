@@ -68,13 +68,15 @@ export const TermCardGrid = memo(function TermCardGrid({
               return (
                 <article key={term.id} className="term-card">
                   <div className="card-top">
-                    <div className="card-badges">
-                      <span className="tag">{term.domainLabel}</span>
-                      {hasDemo ? (
-                        <span className="tag tag-demo">含互动沙盒</span>
-                      ) : null}
-                    </div>
-                    <span className={`tag tag-mastery-${level}`}>
+                    <span className="card-meta-text">
+                      {term.domainLabel}
+                      {hasDemo ? ' · 含互动沙盒' : ''}
+                    </span>
+                    <span className={`card-mastery card-mastery-${level}`}>
+                      <span
+                        className={`mastery-dot is-${level}`}
+                        aria-hidden="true"
+                      />
                       {MASTERY_SHORT_LABELS[level]}
                     </span>
                   </div>

@@ -16,6 +16,12 @@
   box-sizing: border-box;
 }
 
+.skill-meta-sep {
+  color: var(--ink-muted);
+  font-size: var(--text-sm, 13px);
+  user-select: none;
+}
+
 /* ========== Header ========== */
 .skill-tree-header {
   display: flex;
@@ -29,20 +35,12 @@
 }
 
 .skill-tree-heading-block {
-  max-width: 66ch;
+  max-width: var(--measure-prose, 65ch);
   min-width: 0;
 }
 
-.skill-tree-eyebrow {
-  margin: 0 0 6px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
-}
-
 .skill-tree-title {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-family: var(--font-serif);
   font-size: clamp(24px, 3vw, 32px);
   line-height: 1.2;
@@ -52,7 +50,8 @@
 
 .skill-tree-subtitle {
   margin: 0;
-  font-size: 14px;
+  max-width: var(--measure-prose, 65ch);
+  font-size: var(--text-body, 15px);
   line-height: 1.6;
   color: var(--ink-secondary);
 }
@@ -60,7 +59,8 @@
 .skill-tree-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 6px 10px;
   min-width: 0;
 }
 
@@ -68,12 +68,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-subtle);
   color: var(--ink-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -84,9 +80,7 @@
 }
 
 .skill-stat-chip.is-practiced {
-  background: var(--status-good-soft);
   color: var(--status-good);
-  border-color: transparent;
 }
 
 .skill-stat-chip.is-practiced strong {
@@ -94,9 +88,7 @@
 }
 
 .skill-stat-chip.is-understood {
-  background: var(--accent-soft);
   color: var(--accent-ink);
-  border-color: transparent;
 }
 
 .skill-stat-chip.is-understood strong {
@@ -117,51 +109,44 @@
 .skill-section-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 18px;
+  font-size: var(--text-heading, 19px);
   font-weight: 700;
+  line-height: 1.3;
   color: var(--ink-primary);
 }
 
 .skill-section-meta {
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   color: var(--ink-muted);
 }
 
-/* ========== Mastery Pills ========== */
+/* ========== Typographic Mastery & Sandbox Metadata ========== */
 .skill-mastery-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: var(--text-sm, 13px);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: nowrap;
-  background: var(--bg-subtle);
   color: var(--ink-secondary);
 }
 
 .skill-mastery-pill.is-understood {
-  background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
 .skill-mastery-pill.is-practiced {
-  background: var(--status-good-soft);
   color: var(--status-good);
 }
 
 .skill-sandbox-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.5;
+  font-size: var(--text-sm, 13px);
+  font-weight: 600;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
@@ -178,7 +163,7 @@
   min-width: 44px;
   padding: 0 14px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: var(--text-sm, 13px);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -234,17 +219,16 @@
 
 /* ========== 1. Recommended Next Strip ========== */
 .skill-rec-section {
-  margin-top: 20px;
+  margin-top: 24px;
   min-width: 0;
 }
 
 .skill-rec-empty {
   padding: 16px 18px;
-  border-radius: 12px;
-  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
   background: var(--status-good-soft);
   color: var(--status-good);
-  font-size: 14px;
+  font-size: var(--text-body, 15px);
   font-weight: 600;
 }
 
@@ -259,17 +243,15 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid var(--border-hairline);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-card);
   overflow: hidden;
   transition: border-color 160ms ease;
 }
 
 .skill-rec-card:hover {
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-card-hover);
 }
 
 .skill-rec-card.is-focused {
@@ -306,34 +288,30 @@
 .skill-rec-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
 .skill-rec-badge.is-foundation {
-  background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
 .skill-rec-badge.is-ready {
-  background: var(--status-good-soft);
   color: var(--status-good);
 }
 
 .skill-rec-unlock {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm, 13px);
   font-weight: 600;
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .skill-rec-title {
-  font-size: 15px;
+  font-size: var(--text-body, 15px);
   font-weight: 700;
   line-height: 1.35;
   color: var(--ink-primary);
@@ -341,7 +319,7 @@
 }
 
 .skill-rec-nickname {
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   line-height: 1.4;
   color: var(--ink-muted);
   overflow-wrap: anywhere;
@@ -361,9 +339,10 @@
   border: 0;
   background: transparent;
   color: var(--accent-ink);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
 .skill-rec-drawer-btn:hover {
@@ -377,11 +356,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
-  margin-top: 22px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  margin-top: 24px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
   min-width: 0;
 }
 
@@ -403,7 +381,7 @@
 }
 
 .skill-select-label {
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
   color: var(--ink-secondary);
   white-space: nowrap;
@@ -412,37 +390,37 @@
 .skill-select {
   min-height: 44px;
   max-width: 100%;
-  padding: 0 12px;
+  padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
-  background: var(--bg-page);
+  background: var(--bg-surface);
   color: var(--ink-primary);
-  font-size: 13px;
+  font-size: var(--text-sm, 13px);
   font-weight: 500;
+  line-height: 1.4;
   cursor: pointer;
 }
 
 /* ========== 3. Focused Term Inspector Strip ========== */
 .skill-inspector {
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
   background: var(--bg-subtle);
   min-width: 0;
 }
 
 .skill-inspector.is-active {
-  border-style: solid;
-  border-color: var(--accent);
+  border: 1px solid var(--accent);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-card);
-  padding: 16px 18px;
+  padding: 18px 20px;
 }
 
 .skill-inspector-hint {
   margin: 0;
-  font-size: 13px;
+  max-width: var(--measure-prose, 65ch);
+  font-size: var(--text-sm, 13px);
+  line-height: 1.55;
   color: var(--ink-secondary);
 }
 
@@ -472,20 +450,17 @@
 .skill-inspector-domain {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.5;
+  font-size: var(--text-sm, 13px);
+  font-weight: 600;
+  line-height: 1.4;
   white-space: nowrap;
-  background: var(--bg-subtle);
   color: var(--ink-secondary);
 }
 
 .skill-inspector-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: var(--text-heading, 19px);
   line-height: 1.3;
   color: var(--ink-primary);
   overflow-wrap: anywhere;
@@ -494,14 +469,15 @@
 .skill-inspector-en {
   margin-left: 8px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 500;
   color: var(--ink-muted);
 }
 
 .skill-inspector-sub {
   margin: 4px 0 0;
-  font-size: 13px;
+  max-width: var(--measure-prose, 65ch);
+  font-size: var(--text-sm, 13px);
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -537,7 +513,7 @@
 .skill-chain-label {
   flex: 0 0 auto;
   min-width: 58px;
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
   color: var(--ink-muted);
 }
@@ -559,10 +535,11 @@
   border: 1px solid var(--border-strong);
   background: var(--bg-page);
   color: var(--ink-primary);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease,
+    opacity 140ms ease;
 }
 
 .skill-chain-pill.is-prereq {
@@ -580,7 +557,7 @@
 }
 
 .skill-chain-empty {
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   color: var(--ink-muted);
 }
 
@@ -590,8 +567,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-  margin: 16px 0 10px;
-  font-size: 12px;
+  margin: 20px 0 12px;
+  font-size: var(--text-sm, 13px);
   color: var(--ink-secondary);
 }
 
@@ -627,7 +604,7 @@
 .skill-legend-count {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm, 13px);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -635,22 +612,22 @@
 /* ========== 4. Layered Board & SVG Edges ========== */
 .skill-empty-board {
   padding: 36px 20px;
-  border-radius: 14px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
   text-align: center;
 }
 
 .skill-empty-board h3 {
   margin: 0 0 6px;
   font-family: var(--font-serif);
-  font-size: 18px;
+  font-size: var(--text-heading, 19px);
 }
 
 .skill-empty-board p {
-  margin: 0 0 16px;
+  margin: 0 auto 16px;
+  max-width: var(--measure-prose, 65ch);
   color: var(--ink-secondary);
-  font-size: 14px;
+  font-size: var(--text-body, 15px);
 }
 
 .skill-tree-stage {
@@ -660,11 +637,9 @@
   overflow-x: auto;
   overflow-y: visible;
   overscroll-behavior-x: contain;
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-card);
+  padding: 16px 0 20px;
+  border-top: 1px solid var(--border-hairline);
+  background: transparent;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -672,7 +647,7 @@
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 56px;
+  gap: 34px;
   min-width: max-content;
 }
 
@@ -734,8 +709,8 @@
 .skill-tier-col {
   position: relative;
   z-index: 1;
-  flex: 0 0 218px;
-  width: 218px;
+  flex: 0 0 212px;
+  width: 212px;
   min-width: 0;
 }
 
@@ -749,27 +724,23 @@
   justify-content: space-between;
   gap: 8px;
   padding: 0 2px 10px;
-  margin-bottom: 10px;
-  border-bottom: 2px solid var(--border-hairline);
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .skill-tier-title {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
-  letter-spacing: 0.02em;
   color: var(--ink-primary);
 }
 
 .skill-tier-count {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--text-sm, 13px);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -782,11 +753,10 @@
 
 .skill-tier-empty {
   padding: 14px 12px;
-  border-radius: 10px;
-  border: 1px dashed var(--border-hairline);
-  background: var(--bg-page);
+  border-radius: 8px;
+  background: var(--bg-subtle);
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   text-align: center;
 }
 
@@ -795,10 +765,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid var(--border-hairline);
-  background: var(--bg-page);
-  box-shadow: var(--shadow-card);
+  background: var(--bg-surface);
   overflow: hidden;
   transition: opacity 160ms ease, border-color 160ms ease,
     background-color 160ms ease;
@@ -810,21 +779,17 @@
 
 .skill-node.is-focused {
   border-color: var(--accent);
-  background: var(--bg-surface);
-  box-shadow: 0 0 0 1px var(--accent), var(--shadow-card-hover);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .skill-node.is-ancestor {
   border-color: var(--accent-ink);
-  background: var(--bg-surface);
   box-shadow: 0 0 0 1px var(--accent-ink);
 }
 
 .skill-node.is-descendant {
   border-style: dashed;
   border-color: var(--ink-primary);
-  background: var(--bg-surface);
-  box-shadow: 0 0 0 1px var(--border-strong);
 }
 
 .skill-node.is-dimmed {
@@ -842,11 +807,12 @@
   gap: 5px;
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 12px;
   border: 0;
   background: transparent;
   text-align: left;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
 .skill-node-main:hover {
@@ -864,31 +830,25 @@
 .skill-role-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .skill-role-badge.is-focused {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  color: var(--accent-ink);
 }
 
 .skill-role-badge.is-ancestor {
-  background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
 .skill-role-badge.is-descendant {
-  background: var(--bg-subtle);
   color: var(--ink-primary);
-  border: 1px solid var(--border-strong);
 }
 
 .skill-node-title {
-  font-size: 14px;
+  font-size: var(--text-body, 15px);
   font-weight: 700;
   line-height: 1.35;
   color: var(--ink-primary);
@@ -896,7 +856,7 @@
 }
 
 .skill-node-nickname {
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   line-height: 1.35;
   color: var(--ink-secondary);
   overflow-wrap: anywhere;
@@ -905,7 +865,7 @@
 .skill-node-counts {
   margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm, 13px);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -914,22 +874,18 @@
   display: inline-flex;
   align-items: center;
   margin-top: 2px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 11px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
 }
 
 .skill-status-line {
   margin: 12px 0 0;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid var(--accent);
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 13px;
+  font-size: var(--text-sm, 13px);
   font-weight: 600;
 }
 
@@ -944,9 +900,10 @@
   border-top: 1px solid var(--border-hairline);
   background: transparent;
   color: var(--accent-ink);
-  font-size: 12px;
+  font-size: var(--text-sm, 13px);
   font-weight: 700;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
 .skill-node-detail-btn:hover {
@@ -963,7 +920,7 @@
 
 .skill-standalone-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(226px, 1fr));
   gap: 12px;
   min-width: 0;
 }
@@ -975,7 +932,7 @@
   }
 
   .skill-toolbar {
-    padding: 12px;
+    padding: 12px 0;
   }
 
   .skill-filter-group,
@@ -997,14 +954,14 @@
 
   .skill-tree-stage {
     overflow-x: visible;
-    padding: 12px;
+    padding: 12px 0;
   }
 
   .skill-tree-canvas {
     flex-direction: column;
     min-width: 0;
     width: 100%;
-    gap: 20px;
+    gap: 24px;
   }
 
   .skill-tree-edges {
@@ -1014,6 +971,13 @@
   .skill-tier-col {
     flex: none;
     width: 100%;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .skill-tier-col:first-child {
+    padding-top: 0;
+    border-top: 0;
   }
 
   .skill-inspector-actions {

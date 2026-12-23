@@ -237,10 +237,14 @@ export function ChecklistView({
           <div className="checklist-item-head">
             <h4 className="checklist-item-title">{item.title}</h4>
             {inactive ? (
-              <span className="checklist-optional-tag">
-                非本战区 · {formatWarzoneScopeNote(item)}
-              </span>
+              <>
+                <span className="checklist-meta-sep" aria-hidden="true">·</span>
+                <span className="checklist-optional-tag">
+                  非本战区 · {formatWarzoneScopeNote(item)}
+                </span>
+              </>
             ) : null}
+            <span className="checklist-meta-sep" aria-hidden="true">·</span>
             <span className="checklist-source-tag">{item.referenceSource}</span>
           </div>
 
@@ -312,9 +316,6 @@ export function ChecklistView({
         {/* 1. Header & Project Controls Bar */}
         <header className="checklist-header">
           <div className="checklist-heading-block">
-            <p className="checklist-eyebrow">
-              ACCEPTANCE GATE · 交付前可核验门禁
-            </p>
             <h2 className="checklist-title">5 阶段交互式项目验收单</h2>
             <p className="checklist-subtitle">
               定义冻结 → 骨架预演 → 资产光影 → 动效混音 → QA 验收与版权
@@ -446,9 +447,11 @@ export function ChecklistView({
               <span className="checklist-count-chip is-passed">
                 已通过 <strong>{summary.passed}</strong>
               </span>
+              <span className="checklist-meta-sep" aria-hidden="true">·</span>
               <span className="checklist-count-chip is-na">
                 不适用 <strong>{summary.na}</strong>
               </span>
+              <span className="checklist-meta-sep" aria-hidden="true">·</span>
               <span className="checklist-count-chip is-todo">
                 待检查 <strong>{summary.remaining}</strong>
               </span>
@@ -568,13 +571,17 @@ export function ChecklistView({
                       <span className="checklist-stage-badge">
                         阶段 {stage.order}
                       </span>
+                      <span className="checklist-meta-sep" aria-hidden="true">·</span>
                       <span className="checklist-stage-subtitle">
                         {stage.subtitle}
                       </span>
                       {stageCompleted ? (
-                        <span className="checklist-stage-done-tag">
-                          本阶段已闭环
-                        </span>
+                        <>
+                          <span className="checklist-meta-sep" aria-hidden="true">·</span>
+                          <span className="checklist-stage-done-tag">
+                            本阶段已闭环
+                          </span>
+                        </>
                       ) : null}
                     </div>
                     <h3 className="checklist-stage-title">{stage.title}</h3>

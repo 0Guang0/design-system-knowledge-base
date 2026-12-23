@@ -480,13 +480,18 @@ export function SkillTreeView({
           aria-pressed={isFocused}
           onClick={() => handleNodePrimaryClick(term.id)}
         >
-          <span className="skill-node-meta">
+          <div className="skill-node-meta">
             <span className={`skill-mastery-pill is-${level}`}>
               <span className={`mastery-dot is-${level}`} aria-hidden="true" />
               {MASTERY_SHORT_LABELS[level]}
             </span>
-            {hasDemo ? <span className="skill-sandbox-tag">沙盒</span> : null}
-          </span>
+            {hasDemo ? (
+              <>
+                <span className="skill-meta-sep" aria-hidden="true">·</span>
+                <span className="skill-sandbox-tag">沙盒</span>
+              </>
+            ) : null}
+          </div>
           {roleLabel ? (
             <span className={`skill-role-badge is-${role}`}>{roleLabel}</span>
           ) : null}
@@ -519,7 +524,6 @@ export function SkillTreeView({
       <div className="container">
         <header className="skill-tree-header">
           <div className="skill-tree-heading-block">
-            <p className="skill-tree-eyebrow">LEARNING TOPOLOGY · 技能依赖图谱</p>
             <h2 className="skill-tree-title">前置依赖技能树</h2>
             <p className="skill-tree-subtitle">
               从 Tier 0 地基一路向右解锁高阶概念。点击任意节点聚焦它的前后依赖脉络，再次点击或点「详解」打开四层抽屉。
@@ -529,12 +533,15 @@ export function SkillTreeView({
             <span className="skill-stat-chip is-practiced">
               已实战 <strong>{masteredIds.size}</strong>
             </span>
+            <span className="skill-meta-sep" aria-hidden="true">·</span>
             <span className="skill-stat-chip is-understood">
               已懂 <strong>{understoodIds.size}</strong>
             </span>
+            <span className="skill-meta-sep" aria-hidden="true">·</span>
             <span className="skill-stat-chip is-unseen">
               未了解 <strong>{unseenCount}</strong>
             </span>
+            <span className="skill-meta-sep" aria-hidden="true">·</span>
             <span className="skill-stat-chip">
               依赖脉络 <strong>{graph.connectedCount}</strong> / {terms.length}
             </span>
@@ -584,9 +591,12 @@ export function SkillTreeView({
                           {rec.reason === 'foundation' ? '地基必学' : '前置已就绪'}
                         </span>
                         {rec.unlocksCount > 0 ? (
-                          <span className="skill-rec-unlock">
-                            解锁 {rec.unlocksCount} 项
-                          </span>
+                          <>
+                            <span className="skill-meta-sep" aria-hidden="true">·</span>
+                            <span className="skill-rec-unlock">
+                              解锁 {rec.unlocksCount} 项
+                            </span>
+                          </>
                         ) : null}
                       </span>
                       <span className="skill-rec-title">{displayName}</span>
@@ -704,9 +714,11 @@ export function SkillTreeView({
                     <span className="skill-inspector-tier">
                       {getTierTitle(focusedNode.tier)}
                     </span>
+                    <span className="skill-meta-sep" aria-hidden="true">·</span>
                     <span className="skill-inspector-domain">
                       {focusedTerm.domainLabel}
                     </span>
+                    <span className="skill-meta-sep" aria-hidden="true">·</span>
                     <span className={`skill-mastery-pill is-${focusedLevel}`}>
                       <span
                         className={`mastery-dot is-${focusedLevel}`}
@@ -715,7 +727,10 @@ export function SkillTreeView({
                       {MASTERY_LABELS[focusedLevel]}
                     </span>
                     {demoTermIds.has(focusedTerm.id) ? (
-                      <span className="skill-sandbox-tag">沙盒</span>
+                      <>
+                        <span className="skill-meta-sep" aria-hidden="true">·</span>
+                        <span className="skill-sandbox-tag">沙盒</span>
+                      </>
                     ) : null}
                   </div>
                   <h3 className="skill-inspector-title">
