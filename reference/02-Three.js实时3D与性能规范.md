@@ -9,7 +9,7 @@
 
 > **版本核实声明**：**截至 `2026-12-18`（基于 `three@0.187.0` 源码核实）**。
 
-* **概念来源（Learn）**：[微倒角](../learn/02-三维物体与光影质感.md#bevel) · [干净拓扑与法线校准](../learn/02-三维物体与光影质感.md#topology-normals) · [深度缓冲闪烁防御](../learn/02-三维物体与光影质感.md#z-fighting) · [真实物理尺度与纹素密度](../learn/02-三维物体与光影质感.md#real-scale) · [PBR 与表面微瑕疵](../learn/02-三维物体与光影质感.md#pbr-roughness) · [次表面散射与物理折射](../learn/02-三维物体与光影质感.md#sss-refraction) · [全局光照与环境贴图](../learn/02-三维物体与光影质感.md#ibl-three-point) · [接触阴影、偏移与色调映射](../learn/02-三维物体与光影质感.md#shadow-aces)
+* **概念来源（Learn）**：[微倒角](../learn/02-三维物体与光影质感.md#bevel) · [干净拓扑与法线校准](../learn/02-三维物体与光影质感.md#topology-normals) · [深度缓冲闪烁防御](../learn/02-三维物体与光影质感.md#z-fighting) · [真实物理尺度与纹素密度](../learn/02-三维物体与光影质感.md#real-scale) · [PBR 与表面微瑕疵](../learn/02-三维物体与光影质感.md#pbr-roughness) · [次表面散射与物理折射](../learn/02-三维物体与光影质感.md#sss-refraction) · [全局光照与环境贴图](../learn/02-三维物体与光影质感.md#ibl-three-point) · [接触阴影、偏移与色调映射](../learn/02-三维物体与光影质感.md#shadow-aces) · [光照探针与反射探针](../learn/02-三维物体与光影质感.md#light-reflection-probes) · [自动曝光适应与原生 HDR](../learn/02-三维物体与光影质感.md#auto-exposure-hdr) · [去高光基色与程序化磨损](../learn/02-三维物体与光影质感.md#delit-weathering) · [透光投影、焦散与参数化 CAD](../learn/06-三维场景专属概念详解.md#world-gobo-caustics-cad) · [第一人称独立视图层](../learn/09-游戏专属概念详解.md#game-viewmodel-layer)
 
 ### 1.1 `three@0.187.0` 破坏性变更与废弃 API 对照
 
@@ -17,6 +17,8 @@
 | :--- | :--- | :--- |
 | `THREE.PCFSoftShadowMap` | `src/constants.js` 标注 `@deprecated since r186`；`src/renderers/webgl/WebGLShadowMap.js` 运行时打印警告 `PCFSoftShadowMap has been removed. Using PCFShadowMap instead.` 并强制回写 | **`THREE.PCFShadowMap`** + 校准 `light.shadow.bias = -0.0005`、`light.shadow.normalBias = 0.02~0.025` |
 | `THREE.PostProcessing` | `src/renderers/common/PostProcessing.js` 标注 `@deprecated since r183`，构造函数打印重命名警告并继承自 `RenderPipeline` | **`new THREE.RenderPipeline(renderer)`**（仅用于 `three/webgpu`） |
+
+> **生态版本演进注记（`three@r188` + `three-mesh-bvh`）**：上述基线基于 `three@0.187.0` 源码实测；`2026-12` 标杆互动案例已演进采用 **`three@r188`** 搭配 **`three-mesh-bvh`** 实现轻量零 WASM 网格加速与胶囊体扫掠碰撞。核心 API 隔离规则（`PCFShadowMap`、`RenderPipeline`、`Sky / SkyMesh`、`Water / WaterMesh`）与 `r187` 保持一致。
 
 ### 1.2 几何细节、PBR 质感、IBL 与物理尺度规范
 
@@ -39,6 +41,11 @@
   * **阴影分辨率与视锥裁剪**：主光阴影分辨率 **`1024×1024`**（仅核心特写升至 **`2048×2048`**），严格**收紧阴影相机正交视锥（Shadow Camera Frustum）**贴合主体；使用 `THREE.PCFShadowMap` + `shadow.bias: -0.0005` + `shadow.normalBias: 0.02~0.025`。
   * **色调映射**：开启 `renderer.toneMapping = THREE.ACESFilmicToneMapping`，曝光度 `renderer.toneMappingExposure = 1.0~1.1`。
   * **高消耗氛围光效边界**：`Volumetric Fog`（体积雾）、`God Rays`（体积光柱）与 `Vignette`（暗角）不得在实时网页默认强开（详见下方 `tier4` 预算裁决），重度体积光效交由 Blender 离线合成或视频输出。
+* **光照探针与反射探针（`Light Probes & Reflection Probes`）**：静态 `Lightmap` 仅覆盖不动的建筑外壳，动态漂浮或移动物体会出现“光影悬浮脱节”盲区；多房间或室外转室内场景须布设光照探针网格与局部环境反射探针（CubeCamera / 预烘焙盒投影），为动态主体实时补齐间接反弹色与局部倒影。
+* **自动曝光适应与 WebGPU HDR 输出（`Auto-Exposure / Eye Adaptation & WebGPU HDR`）**：模拟人眼进出亮暗空间的平滑曝光适应可显著提升漫游沉浸感，WebGPU HDR 输出可释放高光宽容度；**验收铁律**：进行反弹光、材质或渲染开关的 **A/B 对比测试时必须锁定固定曝光值**，严防暗部被自动提亮掩盖真实光影差异。
+* **去高光基色贴图与程序化磨损遮罩（`Delit Albedo Texture & Procedural Weathering Mask`）**：AI 生图或扫描制备基础纹理时，提示词与工艺必须严格要求**无高光、无定向阴影、无硬砖缝（Delit / Flat Albedo）**；砖缝凹槽、雨痕水渍、墙角青苔与边缘锈迹统一由 Shader 结合世界坐标、法线朝向与结构高度做程序化磨损遮罩驱动，防止接缝重复与“自带假光”穿帮。
+* **透光投影遮罩、水底焦散与参数化 CAD（`Gobo Projection, Caustics & Parametric CAD / CSG / Manifold Mesh`）**：彩绘玻璃投影与树叶斑驳影通过灯光 `Gobo` 投影遮罩驱动，浅水底部折射亮斑（Caustics）与玻璃透光优先复用同源图案纹理或法线映射生成；机械结构、精密家具与可 3D 打印资产优先走参数化 CAD / CSG 布尔管线并校验封闭流形网格（Manifold Mesh），消除非流形破面与法线反转。
+* **第一人称独立视图层与深度清空（`Viewmodel Layer & Depth Clear`）**：第一人称手臂、武器或手持手电筒必须挂载至独立 **`viewCamera` + `VIEW_LAYER`** 图层（仅 `viewCamera` 渲染该层，防主相机近裁面切断）；每帧先渲染世界场景，再执行 **`renderer.clearDepth()`** 并叠加渲染视图层，彻底消除贴墙转身时的手持物穿模。
 
 ---
 
@@ -47,7 +54,7 @@
 
 > **实测日期与环境**：**`2026-12-18` Chromium 153 实测**（`1440×900`、`dpr = 1`，样本 `B-3d-budget-bench.html`，数据记录 `telemetry_results.json`）。对比双后端：独立显卡 `RTX 4070 Ti D3D11` 与软件光栅兜底 `SwiftShader-SW`。
 
-* **概念来源（Learn）**：[全局光照与环境贴图](../learn/02-三维物体与光影质感.md#ibl-three-point) · [光影烘焙与后处理预算分级](../learn/02-三维物体与光影质感.md#baking-post-budget) · [SVG vs Canvas 2D、`autoReset` 剖析陷阱与预加载](../learn/04-浏览器实时运行与性能原理.md#svg-canvas-preloader)
+* **概念来源（Learn）**：[全局光照与环境贴图](../learn/02-三维物体与光影质感.md#ibl-three-point) · [光影烘焙与后处理预算分级](../learn/02-三维物体与光影质感.md#baking-post-budget) · [动静混合实时单次弹射光](../learn/02-三维物体与光影质感.md#hybrid-bounce-gi) · [SVG vs Canvas 2D、`autoReset` 剖析陷阱与预加载](../learn/04-浏览器实时运行与性能原理.md#svg-canvas-preloader)
 
 ### 2.1 五档性能消融实测表
 
@@ -58,6 +65,8 @@
 | **`tier2_ibl_bloom`** | `tier1` + `EffectComposer`（`HalfFloatType`, `samples: 4`）+ `UnrealBloomPass`（`threshold: 0.92`）+ `OutputPass` | `91` | `54,606` | `59.5 FPS` (`16.81ms`, CPU `1.36ms`) | **`3.1 FPS`** (`318.32ms`, p95 `400ms`, CPU `8.75ms`) | 仅限桌面需自发光溢出的展示页，且须提供关闭开关 |
 | **`tier3_ssao512_bloom`** | `tier1` + `EffectComposer` + `SSAOPass(512×512, 16)` + `UnrealBloomPass` + `OutputPass` | `171` | `109,201` | `60 FPS` (`16.67ms`, CPU `1.8ms`) | **`3.4 FPS`** (`298.33ms`, p95 `350.1ms`, CPU `9.42ms`) | 几何重绘翻倍，弱 GPU 不可用；静态场景改走 Blender AO 烘焙 |
 | **`tier4_full_ssao_dof_volumetric`**（**禁止默认**） | `tier1` + 全分辨率 `SSAOPass(w, h, 32)` + `UnrealBloomPass` + `BokehPass` + 4 组体积光锥 + `FogExp2` + `2048` 阴影 | **`265`** (`3.44x`) | **`164,306`** (`3.01x`) | `60 FPS` (`16.67ms`, CPU `2.37ms`) | **`1.8 FPS`** (`553.3ms`, p95 `600ms`, **JS 耗时 `19.89ms`**) | **严禁作为浏览器默认栈**：单 JS 提交即超时 16.7ms 红线，光锥易穿模且 DoF 糊掉硬表面边缘；此类效果留给 Blender 离线渲染 |
+
+> **动静混合实时单次弹射光（`Hybrid Baked + Dynamic 1-Bounce GI`）预算边界**：静态主光源保持离线多轮烘焙；手电筒、提灯等移动光源可在 GPU 端做低分辨率单次彩色弹射采样（RSM / VPL 思路）并附带简易墙体遮挡检查以防止隔墙漏光。该特性**不列入 `tier1_ibl_aces` 默认开启项**，须作为可选增强档位预留画质开关，并在弱 GPU / 软件光栅下自动旁路。
 
 ### 2.2 Multi-Pass 性能剖析陷阱：`renderer.info.autoReset = false`
 
@@ -81,7 +90,7 @@ function renderFrame() {
 <a id="ref-webgl-vs-webgpu"></a>
 ## 3. WebGL2 与 WebGPU/TSL 引擎接口隔离与降级（API Isolation & Fallback）
 
-* **概念来源（Learn）**：[自定义着色器](../learn/02-三维物体与光影质感.md#custom-shader) · [光影烘焙与后处理预算分级](../learn/02-三维物体与光影质感.md#baking-post-budget) · [大气散射、水体与风格化](../learn/06-三维场景专属概念详解.md#world-sky-fog) · [动态水体](../learn/06-三维场景专属概念详解.md#world-water)
+* **概念来源（Learn）**：[自定义着色器](../learn/02-三维物体与光影质感.md#custom-shader) · [光线步进与有向距离场](../learn/02-三维物体与光影质感.md#raymarching-sdf) · [光影烘焙与后处理预算分级](../learn/02-三维物体与光影质感.md#baking-post-budget) · [大气散射、水体与风格化](../learn/06-三维场景专属概念详解.md#world-sky-fog) · [动态水体](../learn/06-三维场景专属概念详解.md#world-water)
 
 ### 3.1 严格接口隔离对照表（严禁跨引擎混写）
 
@@ -93,6 +102,8 @@ function renderFrame() {
 | **TSL / Pass 节点** | `UnrealBloomPass` / `SSAOPass` / `BokehPass` | `bloom`（`tsl/display/BloomNode.js`）<br>`ssao`（`tsl/display/SSAONode.js`，默认 **`resolutionScale = 0.5`**，乘以 `.r` 通道：`scenePassColor.mul(aoPass.r)`）<br>`ao`（`GTAONode.js`） / `dof`（`DepthOfFieldNode.js`） |
 | **天空与水体** | `Sky`（`three/addons/objects/Sky.js`）<br>`Water`（`three/addons/objects/Water.js`） | `SkyMesh`（`three/addons/objects/SkyMesh.js`）<br>`WaterMesh`（`three/addons/objects/WaterMesh.js`） |
 | **自定义着色器** | `ShaderMaterial` / `onBeforeCompile`（GLSL） | `NodeMaterial` `.colorNode` / `.positionNode`（TSL） |
+
+> **光线步进与有向距离场（`Raymarching & SDF`）边界注记**：无三角网格的纯数学 `Raymarching / SDF` 适用于有机融合造型、分形几何、引力弯曲等极小体量特效；其像素着色器计算开销随屏幕面积与步进次数剧增。一旦在目标硬件上实测帧耗 **`> 16.7ms`**（掉破 `60 FPS`），严禁强推给实时网页观众，应缩减最大步进/分辨率或改走下方“确定性离线逐帧捕获”产出稳定视频。
 
 ### 3.2 `dxil.dll` 与无适配器 WebGL2 回退实测（实验 `C2`，`2026-12-18`）
 
@@ -107,7 +118,7 @@ function renderFrame() {
 
 > **实测日期**：**`2026-12-18` 实验 C 实测**（`1440×900`）。
 
-* **概念来源（Learn）**：[跨源拦截、安全上下文与离线解码陷阱](../learn/04-浏览器实时运行与性能原理.md#delivery-cors)
+* **概念来源（Learn）**：[跨源拦截、安全上下文与离线解码陷阱](../learn/04-浏览器实时运行与性能原理.md#delivery-cors) · [确定性离线逐帧捕获](../learn/07-影视短片专属概念详解.md#film-offline-capture)
 
 ### 4.1 三条独立交付路线对比
 
@@ -116,6 +127,8 @@ function renderFrame() {
 | **1. 真单文件双击离线** | `file://` 协议<br>`origin: 'null'`<br>`isSecureContext === false` | 全量内联 `<script>` + 内联 WebGL2 / 打包单一内联代码 + 程序化几何 + `CanvasTexture` | **严禁 `<script type="importmap">` 相对路径、`WebGPURenderer`、任何外部 `.glb/.drc/.ktx2/.wasm` 请求** |
 | **2. 本地静态服务 / 构建部署** | `http://localhost` / Vite / `HTTPS` | ESM `importmap` 或 Vite 打包 + `WebGLRenderer` + 本地托管 `/draco/` 与 `/basis/` WASM 解码器（须调用 `ktx2Loader.detectSupport(renderer)` 并编写 `.catch()` 程序化兜底）；本地多模块并发实测推荐 Python **`ThreadingHTTPServer`** 或 `Vite`（避免单线程 `python -m http.server` 在并发拉取多模块与 `.wasm` 时阻塞卡顿） | 严禁省略本地解码器目录仅假设在线 CDN 永远可达 |
 | **3. WebGPU + TSL 前沿渲染** | 强制 `http://localhost` 或 `HTTPS`（`window.isSecureContext === true`） | `three/webgpu` + `three/tsl` + `RenderPipeline` + `await renderer.init()` + `isWebGPUBackend` 降级保护 | 严禁用于 `file://` 双击离线分发 |
+
+> **确定性离线逐帧捕获（`Offline Deterministic Frame-Stepping Capture`）**：当重度 3D 场景、光线步进着色器或高精光追画面在实时渲染下低于目标帧率（例如仅 `0.5~10 FPS`），却需要交付稳定 `30fps / 60fps` 演示成片时，**严禁依赖实时屏幕录制**（必然出现掉帧卡顿与音画漂移）；应切换为固定时间步长 `t = frame / fps` 确定性逐帧离线落盘为 PNG 序列，再交由 FFmpeg 封装为 `H.264 yuv420p` 成片。
 
 ### 4.2 实验 C 实测日志与报错统计表
 
@@ -132,7 +145,7 @@ function renderFrame() {
 <a id="ref-instancing"></a>
 ## 5. 实例化合批、矢量分工与时间步长红线（Instancing & Runtime Budget）
 
-* **概念来源（Learn）**：[帧时间预算、Draw Calls 与实例化合批](../learn/04-浏览器实时运行与性能原理.md#fps-drawcalls) · [SVG vs Canvas 2D、`autoReset` 剖析陷阱与预加载](../learn/04-浏览器实时运行与性能原理.md#svg-canvas-preloader) · [钳位时间步长与固定物理步长](../learn/09-游戏专属概念详解.md#game-timestep)
+* **概念来源（Learn）**：[帧时间预算、Draw Calls 与实例化合批](../learn/04-浏览器实时运行与性能原理.md#fps-drawcalls) · [门户可见性裁剪与层级距离剔除](../learn/04-浏览器实时运行与性能原理.md#portal-hierarchical-culling) · [SVG vs Canvas 2D、`autoReset` 剖析陷阱与预加载](../learn/04-浏览器实时运行与性能原理.md#svg-canvas-preloader) · [钳位时间步长与固定物理步长](../learn/09-游戏专属概念详解.md#game-timestep) · [网格 BVH 与胶囊体扫掠](../learn/09-游戏专属概念详解.md#game-bvh-capsule) · [分层时间尺度与子弹时间](../learn/09-游戏专属概念详解.md#game-time-dilation)
 
 | 控制项 | 硬性工程规范 | 实测依据与边界值 |
 | :--- | :--- | :--- |
@@ -143,6 +156,9 @@ function renderFrame() {
 | **SVG vs Canvas 2D / Points** | 图标、数据折线与 `stroke-dashoffset` 描边动效用 **`SVG`**；超过 **`200`** 个高频动态图形或粒子强制改用 **`Canvas 2D`** 或 **`THREE.Points` / `InstancedMesh`** | 规避海量 DOM/SVG 节点逐帧样式重算拖垮主线程 |
 | **Preloader 预编译揭幕** | 资产装载后在隐藏遮罩下执行 **`renderer.compile(scene, camera)`** 提前编译着色器，就绪后再平滑揭幕 | 消除首次渲染或转场时 Shader 编译引起的瞬时卡顿 |
 | **`deltaTime` 钳位与 `Fixed Timestep`** | 动画与位移使用钳位时间增量 **`const dt = Math.min(rawDt, 0.05)`**；物理及碰撞逻辑以固定步长 **`1/60s`** 累加器步进 | 严禁写每帧裸常数累加（如 `x += 5`），确保 `60Hz` 与 `144Hz` 高刷屏运行速度完全一致 |
+| **门户裁剪与层级剔除（`Portal Culling / PVS & Hierarchical Distance Culling`）** | 多房间场景基于门洞连接关系裁剪不可见区域（PVS），远处微小碎屑与杂物按屏幕占空比/距离做层级剔除 | 含平面反射镜像相机时，须将门洞裁剪视锥向镜像方向**向下延伸覆盖边界**，严防跨门槛时反射突然闪黑 |
+| **网格 BVH 与胶囊体扫掠（`three-mesh-bvh` + `moveCapsule`）** | 复杂建筑静模走 `three-mesh-bvh` 构建加速树实现零 WASM 胶囊体扫掠贴墙滑行与材质标签射线检测 | 免除重型物理 WASM 加载体积，适合脚步材质判断、斜坡楼梯攀爬与轻量第一人称漫游 |
+| **分层时间尺度（`Multi-Timescale / Time Dilation`）** | 显式拆离环境时间增量 **`worldDt`** 与主角控制增量 **`playerDt`**，严禁全系统共用单一裸 `dt` | 支持雨滴、碎片与闪电冻结至 `2%` 慢放而主角转向、开火与 UI 保持满速实时响应 |
 
 ---
 

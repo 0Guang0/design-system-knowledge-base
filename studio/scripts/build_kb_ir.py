@@ -154,6 +154,29 @@ TERM_ALIASES: dict[str, list[str]] = {
     "game-hud-diegetic": ["HUD", "Diegetic UI", "抬头显示", "内嵌界面", "仪表", "四角"],
     # qa
     "qa-state-feedback": ["Smoke Test", "冒烟测试", "Regression", "回归", "QA Self-Check", "自查", "Console 0", "报错", "Device Matrix", "验收"],
+    # 22 new gap terms (learn/02..09 & qa)
+    "light-reflection-probes": ["Light Probes", "Reflection Probes", "光照探针", "反射探针"],
+    "hybrid-bounce-gi": ["Hybrid 1-Bounce GI", "1-Bounce GI", "单次弹射", "动静混合", "RSM", "VPL"],
+    "auto-exposure-hdr": ["Auto-Exposure", "Eye Adaptation", "WebGPU HDR", "自动曝光", "锁定曝光"],
+    "delit-weathering": ["Delit Albedo", "去高光", "程序化磨损", "Weathering Mask"],
+    "raymarching-sdf": ["Raymarching", "Signed Distance Fields", "SDF", "光线步进", "有向距离场"],
+    "portal-hierarchical-culling": ["Portal Culling", "PVS", "Hierarchical Distance Culling", "门户裁剪", "层级距离剔除"],
+    "world-gobo-caustics-cad": ["Gobo", "Caustics", "Parametric CAD", "CSG", "Manifold Mesh", "焦散", "彩窗投影"],
+    "bodycam-optics": ["Body-Cam", "Helmet-Cam", "Head-Bob", "位移耦合步幅", "胸挂镜", "桶形畸变"],
+    "acoustic-portal": ["Acoustic Portal", "Room-to-Room Reverb", "Dynamic Resolution", "声学门洞", "跨房混响", "动态分辨率"],
+    "game-viewmodel-layer": ["Viewmodel Layer", "clearDepth", "VIEW_LAYER", "独立视图层", "深度清空"],
+    "game-time-dilation": ["Time Dilation", "Multi-Timescale", "worldDt", "playerDt", "分层时间尺度", "子弹时间"],
+    "game-bvh-capsule": ["three-mesh-bvh", "Mesh BVH", "Capsule Sweep", "moveCapsule", "BVH", "胶囊体扫掠"],
+    "film-native-av-multicam": ["Native Audio-Video", "Multicam Melody Cut", "Multicam", "原生音视频", "多机位旋律剪辑"],
+    "film-baked-performance": ["Single Baked Performance Track", "Single Baked Performance", "单一表演曲线", "帧锁定声画同步"],
+    "film-offline-capture": ["Offline Deterministic Frame-Stepping Capture", "Offline Frame-Stepping", "离线逐帧捕获", "确定性逐帧捕获"],
+    "film-temporal-watchdog": ["Temporal Denoising", "Chunked Render Watchdog", "路径时序降噪", "黑帧看门狗", "看门狗"],
+    "film-word-alignment-hyperframes": ["Word-Level Forced Alignment", "HyperFrames", "Night Readability Floor", "逐词时间戳", "暗场手机可读底线", "暗场可读底线"],
+    "web-native-scroll-vt": ["View Transitions", "startViewTransition", "animation-timeline", "Scroll-Driven", "滚动驱动动画"],
+    "deck-cinema-branching": ["Auto-Play Cinema Mode", "Auto-Play Cinema", "Interactive Takeover", "Branching State", "影院自动放映", "分支状态机"],
+    "deck-spatial-metaphor-scrubber": ["Scale-Escalation Spatial Metaphor", "Split-World Scrubber", "Stage-Cue", "@media print", "跨尺度物理隐喻", "双世界对比幕帘"],
+    "qa-agent-contract-stubs": ["TEAM.md", "Interface Contract", "?stub=", "Module Stubs", "接口契约", "替身桩"],
+    "qa-shot-harness-ref-anchor": ["shot.mjs", "Threshold Pixel-Diff", "Reference Anchoring", "Deterministic Shot Harness", "参考图锚定", "六视图", "确定性拍图"],
 }
 
 

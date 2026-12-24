@@ -1,9 +1,12 @@
 import type { DemoRegistration } from '../types';
+import { AutoExposureLab } from './AutoExposureLab';
 import { CoyoteTimeLab } from './CoyoteTimeLab';
 import { EasingSpringLab } from './EasingSpringLab';
 import { GestaltLab } from './GestaltLab';
+import { SplitWorldDeckLab } from './SplitWorldDeckLab';
 import { StyleGenresLab } from './StyleGenresLab';
 import { SurfaceLightLab } from './SurfaceLightLab';
+import { TimeDilationViewmodelLab } from './TimeDilationViewmodelLab';
 import { TypeScaleLab } from './TypeScaleLab';
 import { WcagGlassLab } from './WcagGlassLab';
 import { ZeroClsLab } from './ZeroClsLab';
@@ -92,5 +95,40 @@ export const DEMO_REGISTRATIONS: readonly DemoRegistration[] = [
       'shadow-aces': 'aces',
     },
     component: SurfaceLightLab,
+  },
+  {
+    demoId: 'auto-exposure-hdr-lab',
+    title: '自动曝光适应、探针反弹光与去高光基色实验室',
+    subtitle: '亲手验证“不锁曝光做 A/B 对比如何骗过肉眼”，以及探针吃光与去高光磨损',
+    primaryTermId: 'auto-exposure-hdr',
+    relatedAspects: {
+      'light-reflection-probes': 'probes',
+      'hybrid-bounce-gi': 'bounce',
+      'delit-weathering': 'delit',
+    },
+    component: AutoExposureLab,
+  },
+  {
+    demoId: 'time-dilation-viewmodel-lab',
+    title: '分层时间尺度、独立枪模层与 BVH 碰撞实验室',
+    subtitle: '按住/切换 Q 冻结漫天暴雨（2% 流速）而主角满速射穿雨幕，并实测贴墙穿模防御',
+    primaryTermId: 'game-time-dilation',
+    relatedAspects: {
+      'game-viewmodel-layer': 'viewmodel',
+      'game-bvh-capsule': 'bvh',
+      'bodycam-optics': 'bodycam',
+    },
+    component: TimeDilationViewmodelLab,
+  },
+  {
+    demoId: 'split-world-deck-lab',
+    title: '双世界对比幕帘、影院接管与同源归档实验室',
+    subtitle: '拖动分割幕帘对比两个未来，体验自动放映无缝接管、观众分支与打印归档',
+    primaryTermId: 'deck-spatial-metaphor-scrubber',
+    relatedAspects: {
+      'deck-cinema-branching': 'cinema',
+      'web-native-scroll-vt': 'scroll-vt',
+    },
+    component: SplitWorldDeckLab,
   },
 ];

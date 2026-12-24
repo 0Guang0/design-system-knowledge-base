@@ -647,7 +647,7 @@
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 34px;
+  gap: 20px;
   min-width: max-content;
 }
 
@@ -709,8 +709,8 @@
 .skill-tier-col {
   position: relative;
   z-index: 1;
-  flex: 0 0 212px;
-  width: 212px;
+  flex: 0 0 182px;
+  width: 182px;
   min-width: 0;
 }
 
@@ -807,7 +807,7 @@
   gap: 5px;
   width: 100%;
   min-height: 44px;
-  padding: 12px;
+  padding: 11px 10px;
   border: 0;
   background: transparent;
   text-align: left;
@@ -895,7 +895,7 @@
   justify-content: flex-end;
   width: 100%;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-top: 1px solid var(--border-hairline);
   background: transparent;
