@@ -38,14 +38,14 @@ function createMemoryStorage(): { adapter: StorageAdapter; data: Map<string, str
 }
 
 describe('acceptance-checklist package entrypoint', () => {
-  it('defines 5 ordered stages with 5 unique Chinese items each (25 total)', () => {
+  it('defines 5 ordered stages with 6 unique Chinese items each (30 total)', () => {
     const stages = listChecklistStages();
     expect(stages.map((s) => s.id)).toEqual(['define', 'skeleton', 'assets', 'motion', 'qa']);
     expect(stages.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
 
     const seenIds = new Set<string>();
     for (const stage of stages) {
-      expect(stage.items).toHaveLength(5);
+      expect(stage.items).toHaveLength(6);
       expect(stage.title.length).toBeGreaterThan(0);
       expect(stage.subtitle.length).toBeGreaterThan(0);
       expect(stage.gateSummary.length).toBeGreaterThan(0);
@@ -59,7 +59,7 @@ describe('acceptance-checklist package entrypoint', () => {
         expect(item.referenceSource.length).toBeGreaterThan(0);
       }
     }
-    expect(seenIds.size).toBe(25);
+    expect(seenIds.size).toBe(30);
   });
 
   it('derives WARZONE_LABELS from kb-catalog as the single source of truth', () => {
@@ -90,15 +90,15 @@ describe('acceptance-checklist package entrypoint', () => {
     expect(missing).toEqual([]);
   });
 
-  it('filters active items by warzone and activates all 25 items for all', () => {
+  it('filters active items by warzone and activates all 30 items for all', () => {
     const allItems = activeItemsForWarzone('all');
-    expect(allItems).toHaveLength(25);
+    expect(allItems).toHaveLength(30);
 
     const warzones: ChecklistWarzone[] = ['web', 'world', 'film', 'deck', 'game'];
     for (const warzone of warzones) {
       const active = activeItemsForWarzone(warzone);
       expect(active.length).toBeGreaterThan(0);
-      expect(active.length).toBeLessThan(25);
+      expect(active.length).toBeLessThan(30);
       expect(active.every((item) => isItemRequiredForWarzone(item, warzone))).toBe(true);
     }
 
@@ -346,7 +346,7 @@ describe('acceptance-checklist package entrypoint', () => {
     );
     expect(whitespaceMd).toContain('# 5 阶段验收清单 · 未命名项目');
 
-    // Custom project name and 'all' warzone include all 25 items
+    // Custom project name and 'all' warzone include all 30 items
     let allState = setChecklistProjectName(createDefaultChecklistState(), '演示项目 Alpha', adapter);
     allState = setChecklistWarzone(allState, 'all', adapter);
     allState = setChecklistItemStatus(allState, 'skeleton-film-animatic', 'pass', adapter);
@@ -354,7 +354,7 @@ describe('acceptance-checklist package entrypoint', () => {
     expect(allMd).toContain('# 5 阶段验收清单 · 演示项目 Alpha');
     expect(allMd).toContain('全部战区 (`all`)');
     expect(allMd).toContain('- [x] **短片低采样 Animatic 预演**');
-    expect(allMd).toContain('合计 25');
+    expect(allMd).toContain('合计 30');
     expect(allMd).not.toContain('（本战区无必选验收项）');
   });
 });
