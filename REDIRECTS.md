@@ -99,3 +99,13 @@ qmd:
 | `learn/05-五大成品专属概念详解.md#game-iframes` | `learn/09-游戏专属概念详解.md#game-iframes` |
 | `learn/05-五大成品专属概念详解.md#game-navmesh-steering` | `learn/09-游戏专属概念详解.md#game-navmesh-steering` |
 | `learn/05-五大成品专属概念详解.md#game-hud-diegetic` | `learn/09-游戏专属概念详解.md#game-hud-diegetic` |
+
+---
+
+## 三、Studio 工程文档迁入 OpenWiki（2026-12-28）
+
+| 旧文件路径（已归档至 `studio/docs/_archive/`） | 现行去向 |
+| :--- | :--- |
+| `studio/docs/ARCHITECTURE.md` | `openwiki/architecture/studio-overview.md` |
+| `studio/docs/SCHEMA-AND-INTERFACES.md` | `openwiki/architecture/packages-and-schemas.md` |
+| `studio/docs/DEVELOPMENT.md` | `openwiki/operations/studio-development.md` |

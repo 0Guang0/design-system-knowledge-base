@@ -1,5 +1,5 @@
 export type { WarzoneId } from '../kb-catalog';
-export type { StorageAdapter } from '../mastery';
+export type { StorageAdapter } from '../storage';
 export type {
   CritiqueCase,
   CritiqueCategory,
@@ -17,4 +17,5 @@ export {
   loadSolvedCaseIds,
   markCaseSolved,
   resetCritiqueProgress,
+  saveSolvedCaseIds,
 } from './lib/engine';

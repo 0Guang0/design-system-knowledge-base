@@ -143,6 +143,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isDomainId(value: unknown): value is DomainId {
+  return typeof value === 'string' && VALID_DOMAINS.has(value);
+}
+
+function isWarzoneId(value: unknown): value is WarzoneId {
+  return typeof value === 'string' && VALID_WARZONES.has(value);
+}
+
+function parseWarzoneIds(value: unknown, context: string): WarzoneId[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`Invalid kb-ir.json: expected guideWarzones array at ${context}`);
+  }
+  const result: WarzoneId[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const wz: unknown = value[i];
+    if (!isWarzoneId(wz)) {
+      throw new Error(`Invalid kb-ir.json: invalid warzone id at ${context}[${i}]`);
+    }
+    result.push(wz);
+  }
+  return result;
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
@@ -200,15 +223,14 @@ function parseDomains(raw: unknown): KBIR['domains'] {
   return raw.map((entry, idx) => {
     if (
       !isRecord(entry) ||
-      typeof entry.id !== 'string' ||
-      !VALID_DOMAINS.has(entry.id) ||
+      !isDomainId(entry.id) ||
       typeof entry.label !== 'string' ||
       !isInteger(entry.count)
     ) {
       throw new Error(`Invalid kb-ir.json: invalid domain entry at domains[${idx}]`);
     }
     return {
-      id: entry.id as DomainId,
+      id: entry.id,
       label: entry.label,
       count: entry.count,
     };
@@ -241,8 +263,7 @@ function parseTermRecord(entry: unknown, idx: number): TermRecord {
   if (
     !isRecord(entry) ||
     typeof entry.id !== 'string' ||
-    typeof entry.domain !== 'string' ||
-    !VALID_DOMAINS.has(entry.domain) ||
+    !isDomainId(entry.domain) ||
     typeof entry.domainLabel !== 'string' ||
     typeof entry.zhName !== 'string' ||
     typeof entry.enName !== 'string' ||
@@ -251,8 +272,6 @@ function parseTermRecord(entry: unknown, idx: number): TermRecord {
     typeof entry.symptom !== 'string' ||
     typeof entry.metaphor !== 'string' ||
     !isStringArray(entry.prerequisites) ||
-    !Array.isArray(entry.guideWarzones) ||
-    !entry.guideWarzones.every((wz) => typeof wz === 'string' && VALID_WARZONES.has(wz)) ||
     !isRecord(entry.learnSource) ||
     typeof entry.learnSource.file !== 'string' ||
     typeof entry.learnSource.anchor !== 'string' ||
@@ -260,6 +279,8 @@ function parseTermRecord(entry: unknown, idx: number): TermRecord {
   ) {
     throw new Error(`Invalid kb-ir.json: invalid term entry at terms[${idx}]`);
   }
+
+  const guideWarzones = parseWarzoneIds(entry.guideWarzones, `terms[${idx}].guideWarzones`);
 
   let deepDive: TermRecord['deepDive'];
   if (entry.deepDive !== undefined) {
@@ -278,7 +299,7 @@ function parseTermRecord(entry: unknown, idx: number): TermRecord {
 
   return {
     id: entry.id,
-    domain: entry.domain as DomainId,
+    domain: entry.domain,
     domainLabel: entry.domainLabel,
     nickname: entry.nickname,
     zhName: entry.zhName,
@@ -295,7 +316,7 @@ function parseTermRecord(entry: unknown, idx: number): TermRecord {
     ...(typeof entry.benchmarkNote === 'string' ? { benchmarkNote: entry.benchmarkNote } : {}),
     ...(deepDive ? { deepDive } : {}),
     prerequisites: [...entry.prerequisites],
-    guideWarzones: entry.guideWarzones as WarzoneId[],
+    guideWarzones,
     promptUsages: [],
     ...(typeof entry.referenceAnchor === 'string' ? { referenceAnchor: entry.referenceAnchor } : {}),
   };
@@ -334,16 +355,15 @@ function parseTermSpans(
   }
   let prevEnd = -1;
   return rawSpans.map((raw, idx) => {
-    if (
-      !Array.isArray(raw) ||
-      raw.length !== 3 ||
-      !isInteger(raw[0]) ||
-      !isInteger(raw[1]) ||
-      typeof raw[2] !== 'string'
-    ) {
+    if (!Array.isArray(raw) || raw.length !== 3) {
       throw new Error(`Invalid kb-ir.json: invalid span tuple at ${context}.spans[${idx}]`);
     }
-    const [start, end, termId] = raw as [number, number, string];
+    const start: unknown = raw[0];
+    const end: unknown = raw[1];
+    const termId: unknown = raw[2];
+    if (!isInteger(start) || !isInteger(end) || typeof termId !== 'string') {
+      throw new Error(`Invalid kb-ir.json: invalid span tuple at ${context}.spans[${idx}]`);
+    }
     if (start < 0 || start >= end || end > bodyLength) {
       throw new Error(
         `Invalid kb-ir.json: span out of bounds (${start}, ${end}) for length ${bodyLength} at ${context}.spans[${idx}]`,
@@ -371,8 +391,7 @@ function parseWarzoneSpec(
   const ctx = `warzones[${idx}]`;
   if (
     !isRecord(entry) ||
-    typeof entry.id !== 'string' ||
-    !VALID_WARZONES.has(entry.id) ||
+    !isWarzoneId(entry.id) ||
     typeof entry.label !== 'string' ||
     typeof entry.file !== 'string' ||
     typeof entry.placeholder !== 'string' ||
@@ -441,7 +460,7 @@ function parseWarzoneSpec(
   });
 
   return {
-    id: entry.id as WarzoneId,
+    id: entry.id,
     label: entry.label,
     file: entry.file,
     placeholder: entry.placeholder,
@@ -510,12 +529,13 @@ function attachPromptUsages(terms: TermRecord[], warzones: readonly WarzoneSpec[
   }
 }
 
-function parseKBIR(input: unknown): KBIR {
+export function parseKBIR(input: unknown): KBIR {
   if (!isRecord(input) || input.schemaVersion !== 1) {
     throw new Error('Invalid kb-ir.json: expected root object with schemaVersion === 1');
   }
   if (
     typeof input.contentHash !== 'string' ||
+    input.contentHash.trim().length === 0 ||
     !isRecord(input.references) ||
     !Array.isArray(input.terms) ||
     !Array.isArray(input.warzones)
@@ -536,6 +556,12 @@ function parseKBIR(input: unknown): KBIR {
     validTermIds.add(term.id);
     return term;
   });
+
+  if (stats.totalTerms !== terms.length) {
+    throw new Error(
+      `Invalid kb-ir.json: stats.totalTerms (${stats.totalTerms}) does not match terms.length (${terms.length})`,
+    );
+  }
 
   const seenWarzoneIds = new Set<WarzoneId>();
   const warzones: WarzoneSpec[] = input.warzones.map((rawWz, idx) => {

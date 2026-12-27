@@ -1,4 +1,9 @@
-import { resolveStorage, type StorageAdapter } from '../../mastery';
+import {
+  isRecord,
+  readStorageRaw,
+  writeStorageRaw,
+  type StorageAdapter,
+} from '../../storage';
 import {
   VALID_ITEM_IDS,
   WARZONE_LABELS,
@@ -41,10 +46,6 @@ const STATUS_MARKERS: Record<CheckItemStatus, string> = {
   todo: '[ ]',
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isCheckItemStatus(value: unknown): value is CheckItemStatus {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(STATUS_MARKERS, value);
 }
@@ -61,18 +62,29 @@ export function createDefaultChecklistState(): ChecklistState {
   };
 }
 
-function saveChecklistState(state: ChecklistState, storage?: StorageAdapter): void {
-  try {
-    resolveStorage(storage)?.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Silently degrade to in-memory state in strict file:// or privacy modes.
+export function saveChecklistState(
+  state: ChecklistState,
+  storage?: StorageAdapter,
+): ChecklistState {
+  const items: Record<string, CheckItemStatus> = {};
+  for (const [itemId, status] of Object.entries(state.items)) {
+    if (VALID_ITEM_IDS.has(itemId) && isCheckItemStatus(status)) {
+      items[itemId] = status;
+    }
   }
+  const sanitized: ChecklistState = {
+    projectName: state.projectName,
+    warzone: isChecklistWarzone(state.warzone) ? state.warzone : 'all',
+    items,
+  };
+  writeStorageRaw(CHECKLIST_STORAGE_KEY, JSON.stringify(sanitized), storage);
+  return sanitized;
 }
 
 export function loadChecklistState(storage?: StorageAdapter): ChecklistState {
   try {
-    const raw = resolveStorage(storage)?.getItem(CHECKLIST_STORAGE_KEY);
-    if (raw === null || raw === undefined) {
+    const raw = readStorageRaw(CHECKLIST_STORAGE_KEY, storage);
+    if (raw === null) {
       return createDefaultChecklistState();
     }
     const parsed: unknown = JSON.parse(raw);

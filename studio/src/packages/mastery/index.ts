@@ -3,7 +3,6 @@ export type {
   ImportResult,
   MasteryLevel,
   MasterySummary,
-  StorageAdapter,
 } from './lib/store';
 export {
   MAX_IMPORT_BYTES,
@@ -11,7 +10,7 @@ export {
   exportMasteryJson,
   importMasteryJson,
   loadMastery,
-  resolveStorage,
+  saveMastery,
   setTermMastery,
   summarizeMastery,
 } from './lib/store';

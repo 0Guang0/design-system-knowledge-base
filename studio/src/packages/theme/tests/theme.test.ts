@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { applyTheme, loadTheme, type ThemeStorage } from '../index';
+import { applyTheme, loadTheme, type StorageAdapter } from '../index';
 
 describe('theme package entrypoint', () => {
   it('defaults to editorial when storage is empty, invalid, or unavailable', () => {
-    const emptyStorage: ThemeStorage = {
+    const emptyStorage: StorageAdapter = {
       getItem: () => null,
       setItem: () => {},
     };
-    const invalidStorage: ThemeStorage = {
+    const invalidStorage: StorageAdapter = {
       getItem: () => 'midnight',
       setItem: () => {},
     };
-    const throwingStorage: ThemeStorage = {
+    const throwingStorage: StorageAdapter = {
       getItem: () => {
         throw new Error('blocked');
       },
@@ -27,7 +27,7 @@ describe('theme package entrypoint', () => {
 
   it('persists, applies to document root, and loads precision-dark via storage adapter', () => {
     const store = new Map<string, string>();
-    const adapter: ThemeStorage = {
+    const adapter: StorageAdapter = {
       getItem: (key) => store.get(key) ?? null,
       setItem: (key, value) => {
         store.set(key, value);
@@ -60,7 +60,7 @@ describe('theme package entrypoint', () => {
   });
 
   it('swallows setItem errors without throwing', () => {
-    const throwingStorage: ThemeStorage = {
+    const throwingStorage: StorageAdapter = {
       getItem: () => null,
       setItem: () => {
         throw new Error('QuotaExceededError');

@@ -17,6 +17,7 @@ export {
   getPrerequisiteTerms,
   getReferenceByAnchor,
   getTermById,
+  parseKBIR,
 } from './lib/catalog';
 export type { SearchFilter, SearchHit } from './lib/search';
 export { searchTerms } from './lib/search';

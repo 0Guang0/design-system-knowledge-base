@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { StorageAdapter } from '../../storage';
 import {
   MAX_IMPORT_BYTES,
   STORAGE_KEY,
@@ -7,7 +8,6 @@ import {
   loadMastery,
   setTermMastery,
   summarizeMastery,
-  type StorageAdapter,
 } from '../index';
 
 function createMemoryStorage(): { adapter: StorageAdapter; data: Map<string, string> } {

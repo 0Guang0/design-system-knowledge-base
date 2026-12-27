@@ -25,6 +25,8 @@ export interface ChecklistViewProps {
   masteryRecords: Record<string, MasteryLevel>;
   termDisplayNames: ReadonlyMap<string, string>;
   onSelectTerm: (termId: string) => void;
+  state?: ChecklistState;
+  onStateChange?: (next: ChecklistState) => void;
 }
 
 const WARZONE_ORDER: readonly ChecklistWarzone[] = [
@@ -60,13 +62,25 @@ export function ChecklistView({
   masteryRecords,
   termDisplayNames,
   onSelectTerm,
+  state: controlledState,
+  onStateChange,
 }: ChecklistViewProps) {
   const uid = useId();
   const projectInputId = `${uid}-project-name`;
   const statusRegionId = `${uid}-feedback`;
   const manualCopyId = `${uid}-manual-copy`;
 
-  const [state, setState] = useState<ChecklistState>(() => loadChecklistState());
+  const [localState, setLocalState] = useState<ChecklistState>(
+    () => controlledState ?? loadChecklistState()
+  );
+  const state = controlledState ?? localState;
+  const commitState = (next: ChecklistState) => {
+    if (onStateChange) {
+      onStateChange(next);
+    } else {
+      setLocalState(next);
+    }
+  };
   const [stageFilter, setStageFilter] = useState<'all' | StageId>('all');
   const [showInactiveItems, setShowInactiveItems] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>(IDLE_FEEDBACK);
@@ -159,14 +173,14 @@ export function ChecklistView({
 
   function handleProjectNameChange(value: string) {
     const next = setChecklistProjectName(state, value);
-    setState(next);
+    commitState(next);
     clearTransientUi();
   }
 
   function handleWarzoneChange(warzone: ChecklistWarzone) {
     if (state.warzone !== warzone) {
       const next = setChecklistWarzone(state, warzone);
-      setState(next);
+      commitState(next);
     }
     if (warzone === 'all') {
       setShowInactiveItems(false);
@@ -176,7 +190,7 @@ export function ChecklistView({
 
   function handleItemStatusChange(itemId: string, status: CheckItemStatus) {
     const next = setChecklistItemStatus(state, itemId, status);
-    setState(next);
+    commitState(next);
     clearTransientUi();
   }
 
@@ -207,7 +221,7 @@ export function ChecklistView({
     }
     feedbackSeqRef.current += 1;
     const next = resetChecklistState(state);
-    setState(next);
+    commitState(next);
     setFeedback({
       kind: 'reset',
       message: '已清空勾选状态，项目名称与战区筛选已保留。',

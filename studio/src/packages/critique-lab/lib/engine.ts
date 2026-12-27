@@ -1,4 +1,8 @@
-import { resolveStorage, type StorageAdapter } from '../../mastery';
+import {
+  readStorageRaw,
+  writeStorageRaw,
+  type StorageAdapter,
+} from '../../storage';
 import { CRITIQUE_CASES, type CritiqueCase } from './cases';
 
 export const CRITIQUE_STORAGE_KEY = 'dsk_studio_critique_v1';
@@ -15,11 +19,21 @@ export interface CritiqueEvaluation {
 const VALID_CASE_IDS = new Set(CRITIQUE_CASES.map((item) => item.id));
 
 function persistSolvedIds(solvedIds: ReadonlySet<string>, storage?: StorageAdapter): void {
-  try {
-    resolveStorage(storage)?.setItem(CRITIQUE_STORAGE_KEY, JSON.stringify([...solvedIds]));
-  } catch {
-    // Silently degrade to in-memory state in strict file:// or privacy modes.
+  writeStorageRaw(CRITIQUE_STORAGE_KEY, JSON.stringify([...solvedIds]), storage);
+}
+
+export function saveSolvedCaseIds(
+  solvedIds: ReadonlySet<string>,
+  storage?: StorageAdapter,
+): ReadonlySet<string> {
+  const sanitized = new Set<string>();
+  for (const id of solvedIds) {
+    if (VALID_CASE_IDS.has(id)) {
+      sanitized.add(id);
+    }
   }
+  persistSolvedIds(sanitized, storage);
+  return sanitized;
 }
 
 export function listCritiqueCases(): readonly CritiqueCase[] {
@@ -64,8 +78,8 @@ export function evaluateCritique(
 
 export function loadSolvedCaseIds(storage?: StorageAdapter): ReadonlySet<string> {
   try {
-    const raw = resolveStorage(storage)?.getItem(CRITIQUE_STORAGE_KEY);
-    if (raw === null || raw === undefined) {
+    const raw = readStorageRaw(CRITIQUE_STORAGE_KEY, storage);
+    if (raw === null) {
       return new Set();
     }
     const parsed: unknown = JSON.parse(raw);
