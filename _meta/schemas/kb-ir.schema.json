@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://design-system.local/_meta/schemas/kb-ir.schema.json",
+  "title": "KB-IR Compiled Knowledge Base Schema",
+  "description": "Matches the output of studio/scripts/build_kb_ir.py written to studio/src/generated/kb-ir.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "contentHash",
+    "stats",
+    "domains",
+    "references",
+    "terms",
+    "warzones"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalTerms",
+        "uniqueLearnAnchors",
+        "withSymptom",
+        "withHowToUse",
+        "withDeepDive",
+        "withReference",
+        "withPromptUsage"
+      ],
+      "properties": {
+        "totalTerms": { "type": "integer", "minimum": 0 },
+        "uniqueLearnAnchors": { "type": "integer", "minimum": 0 },
+        "withSymptom": { "type": "integer", "minimum": 0 },
+        "withHowToUse": { "type": "integer", "minimum": 0 },
+        "withDeepDive": { "type": "integer", "minimum": 0 },
+        "withReference": { "type": "integer", "minimum": 0 },
+        "withPromptUsage": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "count"],
+        "properties": {
+          "id": { "$ref": "#/$defs/domainId" },
+          "label": { "type": "string", "minLength": 1 },
+          "count": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "references": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["anchor", "file", "heading", "markdown"],
+        "properties": {
+          "anchor": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "heading": { "type": "string", "minLength": 1 },
+          "markdown": { "type": "string" }
+        }
+      }
+    },
+    "terms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "domain",
+          "domainLabel",
+          "nickname",
+          "zhName",
+          "enName",
+          "oneLiner",
+          "learnSource",
+          "symptom",
+          "metaphor",
+          "deepDive",
+          "prerequisites",
+          "guideWarzones"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "domain": { "$ref": "#/$defs/domainId" },
+          "domainLabel": { "type": "string", "minLength": 1 },
+          "nickname": { "type": "string", "minLength": 1 },
+          "zhName": { "type": "string", "minLength": 1 },
+          "enName": { "type": "string", "minLength": 1 },
+          "oneLiner": { "type": "string", "minLength": 1 },
+          "learnSource": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "anchor", "heading"],
+            "properties": {
+              "file": { "type": "string", "minLength": 1 },
+              "anchor": { "type": "string", "minLength": 1 },
+              "heading": { "type": "string", "minLength": 1 }
+            }
+          },
+          "symptom": { "type": "string" },
+          "metaphor": { "type": "string" },
+          "howToUse": { "type": "string" },
+          "benchmarkNote": { "type": "string" },
+          "deepDive": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["summary", "markdown"],
+            "properties": {
+              "summary": { "type": "string" },
+              "markdown": { "type": "string" }
+            }
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
+          "guideWarzones": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/warzoneId" },
+            "uniqueItems": true
+          },
+          "referenceAnchor": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "warzones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "file",
+          "placeholder",
+          "placeholderLabel",
+          "base",
+          "groups"
+        ],
+        "properties": {
+          "id": { "$ref": "#/$defs/warzoneId" },
+          "label": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "placeholder": { "type": "string", "minLength": 1 },
+          "placeholderLabel": { "type": "string", "minLength": 1 },
+          "base": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["note", "body", "spans", "termIds"],
+              "properties": {
+                "note": { "type": "string" },
+                "body": { "type": "string", "minLength": 1 },
+                "spans": { "$ref": "#/$defs/spanList" },
+                "termIds": { "$ref": "#/$defs/termIdList" }
+              }
+            }
+          },
+          "groups": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label", "options"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "options": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "title", "note", "body", "spans", "termIds"],
+                    "properties": {
+                      "id": { "type": "string", "minLength": 1 },
+                      "title": { "type": "string", "minLength": 1 },
+                      "note": { "type": "string" },
+                      "body": { "type": "string", "minLength": 1 },
+                      "spans": { "$ref": "#/$defs/spanList" },
+                      "termIds": { "$ref": "#/$defs/termIdList" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "domainId": {
+      "type": "string",
+      "enum": [
+        "visual",
+        "3d",
+        "motion",
+        "perf",
+        "web",
+        "world",
+        "film",
+        "deck",
+        "game",
+        "qa"
+      ]
+    },
+    "warzoneId": {
+      "type": "string",
+      "enum": ["web", "world", "film", "deck", "game"]
+    },
+    "spanTuple": {
+      "type": "array",
+      "description": "UTF-16 character span tuple [start, end, termId] with 0 <= start < end <= len(body).",
+      "prefixItems": [
+        { "type": "integer", "minimum": 0 },
+        { "type": "integer", "minimum": 1 },
+        { "type": "string", "minLength": 1 }
+      ],
+      "minItems": 3,
+      "maxItems": 3,
+      "items": false
+    },
+    "spanList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/spanTuple" }
+    },
+    "termIdList": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    }
+  }
+}

@@ -14,3 +14,10 @@ Thumbs.db
 studio/node_modules/
 studio/dist/
 studio/src/generated/
+
+# Local agent memory, retrieval & staging caches
+.qmd/
+.chubby/
+_sources/.staging/
+studio/.fast/
+.openwiki/cache/

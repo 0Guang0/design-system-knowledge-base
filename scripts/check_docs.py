@@ -10,6 +10,7 @@ Checks:
 6. Zero raw '$' in active Markdown files.
 7. Informational duplication report distinguishing prose vs fenced prompt cards.
 """
+import argparse
 import json
 import os
 import re
@@ -75,6 +76,16 @@ ARCHIVE_PARITY_ITEMS = [
 VOLATILE_TERMS = ["PCFSoftShadowMap", "autoReset", "#E5A93C", "390×844", "16.7ms"]
 
 
+KB_ROOT_FILES = {"00-从这里开始.md", "README.md", "GLOSSARY.md", "REDIRECTS.md"}
+KB_SUBDIRS = {"learn", "guides", "reference"}
+
+
+def strip_frontmatter(text: str) -> str:
+    clean = text.lstrip("\ufeff")
+    m = re.match(r"^---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|\Z)", clean, re.DOTALL)
+    return clean[m.end() :] if m else clean
+
+
 def heading_slug(h: str) -> str:
     s = h.strip().lower()
     s = re.sub(r"[^\w\u4e00-\u9fff\- ]+", "", s)
@@ -90,10 +101,22 @@ def extract_anchors(text: str) -> set[str]:
 
 def is_active_md(p: Path) -> bool:
     rel = p.relative_to(ROOT)
-    return not any(
-        part.startswith("archive") or part in ("studio", "node_modules")
-        for part in rel.parts
-    )
+    if len(rel.parts) == 1:
+        return rel.parts[0] in KB_ROOT_FILES
+    return rel.parts[0] in KB_SUBDIRS
+
+
+def extract_redirect_sources(rtxt: str) -> set[str]:
+    """Extract column-1 legacy paths/anchors documented in REDIRECTS.md tables."""
+    sources: set[str] = set()
+    for line in rtxt.splitlines():
+        if not line.startswith("| `"):
+            continue
+        cols = [c.strip() for c in line.strip("|").split("|")]
+        if not cols:
+            continue
+        sources.update(re.findall(r"`([^`]+)`", cols[0]))
+    return sources
 
 
 def check_js_syntax(code: str, node_bin: str | None) -> str | None:
@@ -112,9 +135,23 @@ def check_js_syntax(code: str, node_bin: str | None) -> str | None:
         tpath.unlink(missing_ok=True)
 
 
-def main():
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(description="Automated docs checker for 设计系统.")
+    parser.add_argument(
+        "--check-manifest",
+        action="store_true",
+        help="Verify scripts/url-manifest.txt without overwriting it (default behavior unless --update-manifest is set).",
+    )
+    parser.add_argument(
+        "--update-manifest",
+        action="store_true",
+        help="Write the current URL/anchor manifest to scripts/url-manifest.txt.",
+    )
+    args = parser.parse_args(argv)
+
     md_files = sorted(p for p in ROOT.rglob("*.md") if is_active_md(p))
-    file_texts = {p: p.read_text(encoding="utf-8") for p in md_files}
+    file_raw_texts = {p: p.read_text(encoding="utf-8") for p in md_files}
+    file_texts = {p: strip_frontmatter(t) for p, t in file_raw_texts.items()}
     file_anchors = {p: extract_anchors(t) for p, t in file_texts.items()}
 
     print(f"Active Markdown files: {len(md_files)}")
@@ -143,13 +180,13 @@ def main():
             if target_path.is_dir() or target_path.suffix.lower() != ".md":
                 continue
             if frag:
-                anchors = file_anchors.get(target_path) or extract_anchors(target_path.read_text(encoding="utf-8"))
+                anchors = file_anchors.get(target_path) or extract_anchors(strip_frontmatter(target_path.read_text(encoding="utf-8")))
                 if frag not in anchors:
                     broken_links.append((str(p.relative_to(ROOT)), raw_target, f"missing anchor #{frag}"))
 
-    # 2. Dollar sign check
+    # 2. Dollar sign check (raw text including frontmatter)
     dollar_hits = []
-    for p, txt in file_texts.items():
+    for p, txt in file_raw_texts.items():
         for i, line in enumerate(txt.splitlines(), 1):
             if "$" in line:
                 dollar_hits.append((str(p.relative_to(ROOT)), i, line.strip()[:80]))
@@ -200,7 +237,7 @@ def main():
                         if frag not in anchors:
                             redirect_errors.append(f"REDIRECTS.md:{i} missing anchor: {part}")
 
-    # 4. Write URL manifest
+    # 4. URL manifest check / update
     manifest_lines = []
     for p in md_files:
         rel = p.relative_to(ROOT).as_posix()
@@ -208,7 +245,32 @@ def main():
         for a in sorted(ANCHOR_HTML_RE.findall(file_texts[p])):
             manifest_lines.append(f"{rel}#{a}")
     manifest_path = ROOT / "scripts" / "url-manifest.txt"
-    manifest_path.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
+    manifest_errors = []
+    manifest_warnings = []
+    if args.update_manifest:
+        manifest_path.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8", newline="\n")
+        manifest_action = f"updated ({len(manifest_lines)} entries)"
+    else:
+        if not manifest_path.exists():
+            manifest_errors.append("Missing scripts/url-manifest.txt (run: python scripts/check_docs.py --update-manifest)")
+            manifest_action = "checked (missing)"
+        else:
+            committed = [ln.strip() for ln in manifest_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            committed_set = set(committed)
+            current_set = set(manifest_lines)
+            redir_sources = extract_redirect_sources(redir_file.read_text(encoding="utf-8")) if redir_file.exists() else set()
+            for removed in sorted(committed_set - current_set):
+                if removed in redir_sources:
+                    manifest_warnings.append(f"Removed URL has redirect in REDIRECTS.md: {removed}")
+                else:
+                    manifest_errors.append(f"Removed URL/anchor missing redirect in REDIRECTS.md: {removed}")
+            added = sorted(current_set - committed_set)
+            if added:
+                manifest_errors.append(
+                    f"Manifest out of sync with {len(added)} new URL(s)/anchor(s) "
+                    f"(first: {added[0]}); run: python scripts/check_docs.py --update-manifest"
+                )
+            manifest_action = f"checked ({len(committed)} committed vs {len(manifest_lines)} current)"
 
     # 5. Checked code examples (JS syntax, HTML inline script syntax, CSS braces, Three.js exports)
     node_bin = shutil.which("node")
@@ -306,8 +368,9 @@ def main():
         if "原巨型文件 `learn/05-网页专属概念详解.md`" in ltxt:
             regression_errors.append(f"Wrong split provenance in {lf.name}")
 
-    # Active standalone HTML checks (inline JS syntax, local href/src, WARZONES JSON integrity)
-    active_html = sorted(p for p in ROOT.rglob("*.html") if is_active_md(p))
+    # Active standalone HTML checks (only root 发令卡拼装页.html so studio/openwiki/OFS never pollute KB checks)
+    picker_file = ROOT / "发令卡拼装页.html"
+    active_html = [picker_file] if picker_file.exists() else []
     for hp in active_html:
         htxt = hp.read_text(encoding="utf-8")
         for sc in re.findall(r"<script[^>]*>(.*?)</script>", htxt, re.S | re.I):
@@ -424,12 +487,16 @@ def main():
     print(f"Archive body terms (excl. GLOSSARY) checked: {len(ARCHIVE_PARITY_ITEMS)}, missing: {len(missing_terms)}")
     if missing_terms:
         print("  MISSING BODY TERMS:", missing_terms)
-    print(f"URL manifest entries written: {len(manifest_lines)} -> scripts/url-manifest.txt")
+    print(f"URL manifest {manifest_action}: errors={len(manifest_errors)}, warnings={len(manifest_warnings)}")
+    for me in manifest_errors[:20]:
+        print("  MANIFEST-ERR:", me)
+    for mw in manifest_warnings[:10]:
+        print("  MANIFEST-WARN:", mw)
     print("Informational duplication audit (prose vs prompt cards):")
     for k, v in dup_report.items():
         print(f"  {k:18s}: prose={v['prose_files']:2d} files | cards={v['card_files']:2d} files")
 
-    if broken_links or dollar_hits or redirect_errors or code_errors or parity_errors or missing_terms or dup_anchor_errors or regression_errors or sync_errors:
+    if broken_links or dollar_hits or redirect_errors or manifest_errors or code_errors or parity_errors or missing_terms or dup_anchor_errors or regression_errors or sync_errors:
         sys.exit(1)
     print("ALL UPGRADED CHECKS PASSED CLEANLY.")
 
