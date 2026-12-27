@@ -1,5 +1,5 @@
 export type { WarzoneId } from '../kb-catalog';
-export type { StorageAdapter } from '../mastery';
+export type { StorageAdapter } from '../storage';
 export type {
   CheckItemStatus,
   ChecklistItem,
@@ -23,6 +23,7 @@ export {
   formatChecklistMarkdown,
   loadChecklistState,
   resetChecklistState,
+  saveChecklistState,
   setChecklistItemStatus,
   setChecklistProjectName,
   setChecklistWarzone,

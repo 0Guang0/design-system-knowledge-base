@@ -1,14 +1,17 @@
+import {
+  DANGEROUS_KEYS,
+  isRecord,
+  readStorageRaw,
+  writeStorageRaw,
+  type StorageAdapter,
+} from '../../storage';
+
 export type MasteryLevel = 'unseen' | 'understood' | 'practiced';
 
 interface MasteryExportV1 {
   schemaVersion: 1;
   exportedAt: string;
   records: Record<string, MasteryLevel>;
-}
-
-export interface StorageAdapter {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
 }
 
 export interface MasterySummary {
@@ -52,33 +55,30 @@ const MASTERY_RANK: Record<MasteryLevel, number> = {
   practiced: 2,
 };
 
-const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isMasteryLevel(value: unknown): value is MasteryLevel {
   return value === 'unseen' || value === 'understood' || value === 'practiced';
 }
 
-export function resolveStorage(storage?: StorageAdapter): StorageAdapter | undefined {
-  if (storage) {
-    return storage;
-  }
-  try {
-    return typeof window !== 'undefined' ? window.localStorage : undefined;
-  } catch {
-    return undefined;
-  }
+function persistRecords(records: Record<string, MasteryLevel>, storage?: StorageAdapter): void {
+  writeStorageRaw(STORAGE_KEY, JSON.stringify(records), storage);
 }
 
-function persistRecords(records: Record<string, MasteryLevel>, storage?: StorageAdapter): void {
-  try {
-    resolveStorage(storage)?.setItem(STORAGE_KEY, JSON.stringify(records));
-  } catch {
-    // Silently degrade to in-memory state in strict file:// or privacy modes.
+export function saveMastery(
+  records: Record<string, MasteryLevel>,
+  validTermIds: ReadonlySet<string>,
+  storage?: StorageAdapter,
+): Record<string, MasteryLevel> {
+  const sanitized: Record<string, MasteryLevel> = {};
+  for (const [termId, level] of Object.entries(records)) {
+    if (DANGEROUS_KEYS.has(termId) || !validTermIds.has(termId)) {
+      continue;
+    }
+    if (isMasteryLevel(level)) {
+      sanitized[termId] = level;
+    }
   }
+  persistRecords(sanitized, storage);
+  return sanitized;
 }
 
 export function loadMastery(
@@ -86,8 +86,8 @@ export function loadMastery(
   storage?: StorageAdapter,
 ): Record<string, MasteryLevel> {
   try {
-    const raw = resolveStorage(storage)?.getItem(STORAGE_KEY);
-    if (raw === null || raw === undefined) {
+    const raw = readStorageRaw(STORAGE_KEY, storage);
+    if (raw === null) {
       return {};
     }
     const parsed: unknown = JSON.parse(raw);

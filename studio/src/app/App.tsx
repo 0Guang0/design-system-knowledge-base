@@ -1,5 +1,16 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  listChecklistStages,
+  loadChecklistState,
+  saveChecklistState,
+  type ChecklistState,
+} from '../packages/acceptance-checklist';
+import {
+  listCritiqueCases,
+  loadSolvedCaseIds,
+  saveSolvedCaseIds,
+} from '../packages/critique-lab';
+import {
   getDemoCoveredTermIds,
   listRegisteredDemos,
 } from '../packages/demo-registry';
@@ -11,13 +22,18 @@ import {
   type WarzoneId,
 } from '../packages/kb-catalog';
 import {
-  exportMasteryJson,
-  importMasteryJson,
   loadMastery,
+  saveMastery,
   setTermMastery,
   summarizeMastery,
   type MasteryLevel,
 } from '../packages/mastery';
+import {
+  exportWorkbenchBackupJson,
+  importWorkbenchBackupJson,
+  type BackupImportMode,
+  type WorkbenchBackupImportResult,
+} from '../packages/storage';
 import { applyTheme, loadTheme, type ThemeMode } from '../packages/theme';
 import { ChecklistView } from './ChecklistView';
 import { CritiqueLabView } from './CritiqueLabView';
@@ -40,6 +56,19 @@ export function App() {
   const registeredDemos = useMemo(() => listRegisteredDemos(), []);
   const validTermIds = useMemo(
     () => new Set(catalog.terms.map((t) => t.id)),
+    []
+  );
+  const validCritiqueIds = useMemo(
+    () => new Set(listCritiqueCases().map((c) => c.id)),
+    []
+  );
+  const validChecklistItemIds = useMemo(
+    () =>
+      new Set(
+        listChecklistStages().flatMap((stage) =>
+          stage.items.map((item) => item.id)
+        )
+      ),
     []
   );
   const { strippedTermText, termDisplayNames } = useMemo(() => {
@@ -66,6 +95,12 @@ export function App() {
   const [masteryRecords, setMasteryRecords] = useState<
     Record<string, MasteryLevel>
   >(() => loadMastery(validTermIds));
+  const [critiqueSolvedIds, setCritiqueSolvedIds] = useState<
+    ReadonlySet<string>
+  >(() => loadSolvedCaseIds());
+  const [checklistState, setChecklistState] = useState<ChecklistState>(() =>
+    loadChecklistState()
+  );
 
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<DomainId | 'all'>('all');
@@ -138,24 +173,50 @@ export function App() {
   );
 
   const handleExportJson = useCallback(
-    () => exportMasteryJson(masteryRecords),
-    [masteryRecords]
+    () =>
+      exportWorkbenchBackupJson({
+        mastery: masteryRecords,
+        critiqueSolvedIds: [...critiqueSolvedIds],
+        checklist: checklistState,
+      }),
+    [masteryRecords, critiqueSolvedIds, checklistState]
   );
 
   const handleImportJson = useCallback(
-    (rawJson: string, mode: 'merge' | 'replace') => {
-      const result = importMasteryJson(
-        rawJson,
+    (rawJson: string, mode: BackupImportMode): WorkbenchBackupImportResult => {
+      const result = importWorkbenchBackupJson(rawJson, {
         validTermIds,
+        validCritiqueIds,
+        validChecklistItemIds,
         mode,
-        masteryRecords
-      );
+        current: {
+          mastery: masteryRecords,
+          critiqueSolvedIds: [...critiqueSolvedIds],
+          checklist: checklistState,
+        },
+      });
       if (result.ok) {
-        setMasteryRecords(result.records);
+        const nextMastery = saveMastery(result.snapshot.mastery, validTermIds);
+        setMasteryRecords(nextMastery);
+        if (result.sourceVersion === 2) {
+          const nextCritique = saveSolvedCaseIds(
+            new Set(result.snapshot.critiqueSolvedIds)
+          );
+          const nextChecklist = saveChecklistState(result.snapshot.checklist);
+          setCritiqueSolvedIds(nextCritique);
+          setChecklistState(nextChecklist);
+        }
       }
       return result;
     },
-    [masteryRecords, validTermIds]
+    [
+      masteryRecords,
+      critiqueSolvedIds,
+      checklistState,
+      validTermIds,
+      validCritiqueIds,
+      validChecklistItemIds,
+    ]
   );
 
   const handleResetFilters = useCallback(() => {
@@ -261,6 +322,8 @@ export function App() {
             masteryRecords={masteryRecords}
             termDisplayNames={termDisplayNames}
             onSelectTerm={handleOpenTerm}
+            solvedIds={critiqueSolvedIds}
+            onSolvedIdsChange={setCritiqueSolvedIds}
           />
         );
       case 'checklist':
@@ -269,6 +332,8 @@ export function App() {
             masteryRecords={masteryRecords}
             termDisplayNames={termDisplayNames}
             onSelectTerm={handleOpenTerm}
+            state={checklistState}
+            onStateChange={setChecklistState}
           />
         );
       default: {

@@ -7,23 +7,27 @@ import {
   useState,
   type ChangeEvent,
 } from 'react';
+import type { MasterySummary } from '../packages/mastery';
 import {
-  MAX_IMPORT_BYTES,
-  type ImportErrorCode,
-  type ImportResult,
-  type MasterySummary,
-} from '../packages/mastery';
+  MAX_BACKUP_BYTES,
+  type BackupErrorCode,
+  type BackupImportMode,
+  type WorkbenchBackupImportResult,
+} from '../packages/storage';
 import type { ThemeMode } from '../packages/theme';
 import { copyText } from './copy';
 import { useDialogA11y } from './useDialogA11y';
 
-const IMPORT_ERROR_MESSAGES: Record<ImportErrorCode, string> = {
+const IMPORT_ERROR_MESSAGES: Record<BackupErrorCode, string> = {
   'payload-too-large': '文件过大（超过 1 MB），请确认选择了正确的进度备份文件。',
   'invalid-json': 'JSON 格式无效，请检查内容是否完整。',
   'bad-shape': '备份数据结构不正确，应为 JSON 对象。',
-  'bad-version': '不支持的备份版本（仅支持 schemaVersion: 1）。',
-  'bad-records': '备份中缺少有效的 records 字段。',
+  'bad-version': '不支持的备份版本（支持 v2 全量备份与旧版 v1 掌握度备份）。',
+  'bad-page-id': '备份文件 pageId 不匹配（非 design-system-workbench 备份）。',
+  'bad-records': '备份中缺少有效的 records / mastery 字段。',
   'bad-level': '备份中包含无效的掌握度等级值。',
+  'bad-critique': '备份中的 critiqueSolvedIds 字段格式无效。',
+  'bad-checklist': '备份中的 checklist 字段格式或状态值无效。',
 };
 
 export type WorkspaceView =
@@ -50,7 +54,10 @@ export interface TopBarProps {
   onViewChange: (view: WorkspaceView) => void;
   onToggleTheme: () => void;
   onExportJson: () => string;
-  onImportJson: (rawJson: string, mode: 'merge' | 'replace') => ImportResult;
+  onImportJson: (
+    rawJson: string,
+    mode: BackupImportMode
+  ) => WorkbenchBackupImportResult;
 }
 
 type ImportModeState = 'merge' | 'replace' | 'replace-armed';
@@ -138,7 +145,7 @@ export const TopBar = memo(function TopBar({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dsk-mastery-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `dsk-workbench-backup-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -151,7 +158,7 @@ export const TopBar = memo(function TopBar({
     if (!file) {
       return;
     }
-    if (file.size > MAX_IMPORT_BYTES) {
+    if (file.size > MAX_BACKUP_BYTES) {
       fileReadSeqRef.current += 1;
       feedbackSeqRef.current += 1;
       disarmReplace();
@@ -197,7 +204,8 @@ export const TopBar = memo(function TopBar({
       setImportModeState('replace-armed');
       setFeedback({
         kind: 'err',
-        message: '覆盖模式将清空当前本地进度，再次点击「确认覆盖导入」继续。',
+        message:
+          '覆盖模式将替换本地进度（v2 覆盖全部 3 项，旧版 v1 仅覆盖掌握度），再次点击「确认覆盖导入」继续。',
       });
       return;
     }
@@ -210,11 +218,15 @@ export const TopBar = memo(function TopBar({
       disarmReplace();
       const unknownNote =
         result.ignoredUnknownIds.length > 0
-          ? `（已忽略 ${result.ignoredUnknownIds.length} 个未知词条 ID）`
+          ? `（已忽略 ${result.ignoredUnknownIds.length} 个未知 ID）`
           : '';
+      const message =
+        result.sourceVersion === 2
+          ? `导入成功（v2 全量备份）：掌握度 ${result.masteryImportedCount} 条、挑刺 ${result.critiqueImportedCount} 题、验收项 ${result.checklistImportedCount} 项${unknownNote}。`
+          : `已从旧版 v1 备份迁移掌握度 ${result.masteryImportedCount} 条（挑刺实验室与验收单进度保持不变）${unknownNote}。`;
       setFeedback({
         kind: 'ok',
-        message: `导入成功：共更新 ${result.importedCount} 条记录${unknownNote}。`,
+        message,
       });
     } else {
       disarmReplace();
@@ -337,7 +349,7 @@ export const TopBar = memo(function TopBar({
                 maxWidth: 'var(--measure-prose)',
               }}
             >
-              术语掌握度记录默认保存在浏览器本地。导出/导入 JSON 仅覆盖<strong>术语掌握度记录</strong>（不含挑刺实验室与验收单进度）；合并模式遵循“高熟练度胜出”。
+              进度默认保存在浏览器本地。导出 v2 JSON 覆盖<strong>术语掌握度、挑刺实验室与项目验收单</strong>全部 3 项状态；导入同时兼容旧版 v1 掌握度备份，合并模式遵循“高进度胜出”。
             </p>
 
             <div className="modal-section">
@@ -387,7 +399,7 @@ export const TopBar = memo(function TopBar({
               <textarea
                 className="modal-textarea"
                 aria-label="粘贴要导入的 JSON 内容"
-                placeholder='{"schemaVersion":1,"exportedAt":"...","records":{...}}'
+                placeholder='{"schemaVersion":2,"pageId":"design-system-workbench","exportedAt":"...","mastery":{},"critiqueSolvedIds":[],"checklist":{...}}'
                 value={importText}
                 onChange={(e) => {
                   feedbackSeqRef.current += 1;

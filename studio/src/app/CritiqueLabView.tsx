@@ -21,6 +21,8 @@ export interface CritiqueLabViewProps {
   masteryRecords: Record<string, MasteryLevel>;
   termDisplayNames: ReadonlyMap<string, string>;
   onSelectTerm: (termId: string) => void;
+  solvedIds?: ReadonlySet<string>;
+  onSolvedIdsChange?: (next: ReadonlySet<string>) => void;
 }
 
 type CategoryFilter = 'all' | CritiqueCategory;
@@ -359,10 +361,20 @@ export function CritiqueLabView({
   masteryRecords,
   termDisplayNames,
   onSelectTerm,
+  solvedIds: controlledSolvedIds,
+  onSolvedIdsChange,
 }: CritiqueLabViewProps) {
-  const [solvedIds, setSolvedIds] = useState<ReadonlySet<string>>(() =>
-    loadSolvedCaseIds()
+  const [localSolvedIds, setLocalSolvedIds] = useState<ReadonlySet<string>>(
+    () => controlledSolvedIds ?? loadSolvedCaseIds()
   );
+  const solvedIds = controlledSolvedIds ?? localSolvedIds;
+  const commitSolvedIds = (next: ReadonlySet<string>) => {
+    if (onSolvedIdsChange) {
+      onSolvedIdsChange(next);
+    } else {
+      setLocalSolvedIds(next);
+    }
+  };
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [activeCaseId, setActiveCaseId] = useState<string>(
     () => ALL_CASES[0]?.id ?? ''
@@ -509,7 +521,7 @@ export function CritiqueLabView({
     setRoundPhase({ kind: 'submitted', evaluation: result, dirty: false });
     if (result.perfect) {
       const nextSolved = markCaseSolved(solvedIds, activeCase.id);
-      setSolvedIds(nextSolved);
+      commitSolvedIds(nextSolved);
     }
   };
 
@@ -522,7 +534,7 @@ export function CritiqueLabView({
       return;
     }
     const nextSolved = resetCritiqueProgress();
-    setSolvedIds(nextSolved);
+    commitSolvedIds(nextSolved);
     setResetState('cleared');
   };
 

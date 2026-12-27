@@ -1,0 +1,195 @@
+# Declarative QMD collection & query reference for 设计系统
+#
+# Runtime note (qmd 2.9.0):
+# - Project-local runtime config and SQLite index live under `.qmd/` (e.g. `.qmd/index.yml`),
+#   which is gitignored in `.gitignore`. This root `.qmd.yml` is a checked-in declarative
+#   reference so teammates and agents share the same 6-collection layout without committing
+#   machine-specific paths, SQLite indexes, or model caches.
+# - Local QMD complements — and NEVER replaces — the offline `kb-catalog` search built into
+#   `studio/` and `studio/release/设计系统工作台.html` (which must remain 100% self-contained
+#   with zero dependency on QMD, SQLite, Node, or local GGUF models).
+
+version: 1
+qmd_version: "2.9.0"
+index_dir: ".qmd"
+gitignored: true
+
+role_boundary:
+  complements: "studio/src/packages/kb-catalog/ (offline browser search over kb-ir.json)"
+  replaces_kb_catalog: false
+  offline_release_dependency: false
+
+global_context: >-
+  Chinese/English Design System knowledge base (SSOT in learn/, guides/, reference/, GLOSSARY.md),
+  immutable evidence layer (_sources/), OpenWiki repo memory (openwiki/), and Studio product docs
+  (studio/docs/). Live KB entries carry YAML frontmatter with qmd.metadata keys.
+
+# 6 local collections mirroring the 5-plane repo architecture.
+# Note: In `.qmd/index.yml`, `collections.<name>.ignore` is YAML-only (no CLI flag sets it).
+collections:
+  kb-learn:
+    path: "learn"
+    pattern: "**/*.md"
+    ignore:
+      - "_index.md"
+    includeByDefault: true
+    context:
+      "/": "Conceptual foundations and domain-specific lessons (learn/01..09); SSOT for understanding why."
+
+  kb-guides:
+    path: "guides"
+    pattern: "**/*.md"
+    ignore:
+      - "_index.md"
+    includeByDefault: true
+    context:
+      "/": "Task-oriented playbooks and prompt dispatch cards (guides/00..05); SSOT for execution workflows."
+
+  kb-reference:
+    path: "."
+    pattern: "{reference/**/*.md,GLOSSARY.md}"
+    ignore:
+      - "reference/_index.md"
+    includeByDefault: true
+    context:
+      "/reference": "Hard metrics, Three.js r187 API/performance budgets, prompt formula, and redlines."
+      "/GLOSSARY.md": "Bilingual terminology dictionary linking plain-language aliases to learn/ and reference/ anchors."
+
+  sources:
+    path: "_sources"
+    pattern: "**/*.md"
+    ignore:
+      - "**/_index.md"
+      - ".staging/**"
+    includeByDefault: true
+    context:
+      "/": "Layer 1 immutable evidence drawer (raw snapshots, claim cards, method patterns)."
+
+  openwiki:
+    path: "openwiki"
+    pattern: "**/*.md"
+    includeByDefault: true
+    context:
+      "/": "Repository engineering memory for studio/, scripts/, _tools/, and factory conventions (OKF frontmatter)."
+
+  studio-docs:
+    path: "studio/docs"
+    pattern: "**/*.md"
+    ignore:
+      - "_archive/**"
+    includeByDefault: true
+    context:
+      "/": "Live Studio product scope (DESIGN.md) and ADRs (adr/). Superseded Phase 1 docs live in _archive/ and redirect to openwiki/."
+
+# Known wave-2 qmd.metadata keys observed across repo KB frontmatter.
+# Always confirm live coverage with `qmd collection metadata <name>` before filtering.
+metadata_schema:
+  type:
+    type: string
+    values: [glossary, guide, index, learn, redirect, reference]
+  domain:
+    type: string
+    values: [3d, cross, deck, film, game, motion, perf, qa, visual, web, world]
+  evidence:
+    type: string
+    values: [mixed, rule, synthesis]
+  status:
+    type: string
+    values: [verified]
+  tier:
+    type: string
+    values: [foundation, reference, warzone]
+  optional_keys:
+    collection: [kb, sources, templates]
+    lang: ["zh-CN"]
+
+# Exact CLI bootstrap commands verified against `qmd 2.9.0`.
+# Run from repo root; do NOT commit the generated `.qmd/` directory.
+setup_commands:
+  init_project_index:
+    - "qmd init"
+  add_collections:
+    - "qmd collection add learn --name kb-learn"
+    - "qmd collection add guides --name kb-guides"
+    - 'qmd collection add . --name kb-reference --mask "{reference/**/*.md,GLOSSARY.md}"'
+    - "qmd collection add _sources --name sources"
+    - "qmd collection add openwiki --name openwiki"
+    - "qmd collection add studio/docs --name studio-docs"
+  apply_yaml_only_ignores: >-
+    Edit `.qmd/index.yml` to copy the `ignore` lists above (especially `_archive/**` on
+    `studio-docs`, `_index.md` on KB collections, and `.staging/**` on `sources`), because
+    `collections.<name>.ignore` is YAML-only in qmd 2.9.0.
+  add_contexts:
+    - 'qmd context add qmd://kb-learn "Conceptual foundations and domain lessons (SSOT)"'
+    - 'qmd context add qmd://kb-guides "Task playbooks and prompt dispatch cards (SSOT)"'
+    - 'qmd context add qmd://kb-reference "Hard metrics, Three.js r187 specs, redlines, and GLOSSARY"'
+    - 'qmd context add qmd://sources "Immutable raw snapshots and claim cards"'
+    - 'qmd context add qmd://openwiki "Studio and factory engineering memory"'
+    - 'qmd context add qmd://studio-docs "Live Studio DESIGN.md and ADRs (excludes _archive)"'
+  index_and_embed:
+    - "qmd update"
+    - "qmd embed"
+  inspect_health_and_metadata:
+    - "qmd status"
+    - "qmd collection metadata kb-reference"
+    - "qmd doctor"
+
+# Structured query examples (author intent:/lex:/vec:/hyde: yourself instead of relying on bare expansion).
+# Use `qmd search` for exact symbols/titles; use `qmd query` for conceptual recall + metadata filters.
+query_examples:
+  - name: "verified-3d-foundation-concepts"
+    description: "Hybrid structured query filtered to verified 3D foundation lessons."
+    query_document: |
+      intent: Find conceptual explanations of Three.js lighting, shadows, and ACES tone mapping; exclude generic CSS UI styling.
+      lex: IBL RoomEnvironment PCFShadowMap ACES toneMapping shadow bias
+      vec: realistic 3D studio lighting probes and shadow artifacts without washing out highlights
+      hyde: A foundation lesson explains RoomEnvironment three-point lighting, PCFShadowMap bias calibration, and ACES tone mapping to prevent zebra stripes and blown-out highlights.
+    collection: "kb-learn"
+    filter:
+      operator: "and"
+      operands:
+        - { field: "type", operator: "eq", value: "learn" }
+        - { field: "domain", operator: "eq", value: "3d" }
+        - { field: "status", operator: "eq", value: "verified" }
+        - { field: "tier", operator: "eq", value: "foundation" }
+    cli: >-
+      qmd query -c kb-learn --filter '{"operator":"and","operands":[{"field":"type","operator":"eq","value":"learn"},{"field":"domain","operator":"eq","value":"3d"},{"field":"status","operator":"eq","value":"verified"},{"field":"tier","operator":"eq","value":"foundation"}]}' "$(printf 'intent: Find Three.js lighting, shadows, and ACES concepts; exclude CSS UI styling.\nlex: IBL RoomEnvironment PCFShadowMap ACES shadow bias\nvec: realistic 3D lighting and shadow calibration without blown highlights\nhyde: A lesson on RoomEnvironment, PCFShadowMap bias, and ACES tone mapping.')"
+
+  - name: "rule-evidence-reference-specs"
+    description: "Filter reference documents backed by hard rule evidence for performance/accessibility specs."
+    query_document: |
+      intent: Retrieve concrete numeric budgets and API rules for real-time rendering or accessibility; avoid narrative tutorials.
+      lex: draw calls InstancedMesh 16.7ms WCAG contrast prefers-reduced-motion
+      vec: enforceable frame time budget instancing thresholds and contrast ratios
+      hyde: A reference spec lists exact numerical limits for draw calls, frame budgets, InstancedMesh batching, and WCAG contrast ratios.
+    collection: "kb-reference"
+    filter:
+      operator: "and"
+      operands:
+        - { field: "type", operator: "eq", value: "reference" }
+        - { field: "evidence", operator: "eq", value: "rule" }
+        - { field: "tier", operator: "eq", value: "reference" }
+    cli: >-
+      qmd query -c kb-reference --filter '{"operator":"and","operands":[{"field":"type","operator":"eq","value":"reference"},{"field":"evidence","operator":"eq","value":"rule"},{"field":"tier","operator":"eq","value":"reference"}]}' "$(printf 'intent: Retrieve numeric budgets and hard rules; avoid tutorials.\nlex: draw calls InstancedMesh 16.7ms WCAG contrast\nvec: enforceable frame budget and accessibility thresholds\nhyde: A reference spec with exact numeric limits for rendering and accessibility.')"
+
+  - name: "warzone-playbooks-web-or-game"
+    description: "Locate warzone guide playbooks for interactive web or browser game workflows."
+    query_document: |
+      intent: Find step-by-step prompt dispatch playbooks for web or game delivery; exclude concept deep dives.
+      lex: Scrollytelling Lenis GSAP core loop grayboxing coyote time
+      vec: practical playbook workflow and dispatch card for building an interactive website or playable game
+      hyde: A warzone guide provides step-by-step delivery phases and copyable prompt dispatch cards for web or game projects.
+    collection: "kb-guides"
+    filter:
+      operator: "and"
+      operands:
+        - { field: "type", operator: "eq", value: "guide" }
+        - { field: "domain", operator: "in", value: ["web", "game"] }
+        - { field: "tier", operator: "eq", value: "warzone" }
+        - { field: "status", operator: "eq", value: "verified" }
+    cli: >-
+      qmd query -c kb-guides --filter '{"operator":"and","operands":[{"field":"type","operator":"eq","value":"guide"},{"field":"domain","operator":"in","value":["web","game"]},{"field":"tier","operator":"eq","value":"warzone"},{"field":"status","operator":"eq","value":"verified"}]}' "$(printf 'intent: Find delivery playbooks for web or game; exclude concept lessons.\nlex: Scrollytelling core loop grayboxing dispatch card\nvec: practical playbook workflow for interactive web or browser game\nhyde: A warzone guide with step-by-step phases and prompt dispatch cards.')"
+
+  - name: "lexical-fast-lookup-openwiki"
+    description: "Zero-LLM BM25 lookup for exact Studio package names or boundary rules."
+    cli: 'qmd search "dependency-cruiser kb-ir.json" -c openwiki -n 5'

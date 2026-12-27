@@ -5,6 +5,7 @@ import {
   getPrerequisiteTerms,
   getReferenceByAnchor,
   getTermById,
+  parseKBIR,
   searchTerms,
   type WarzoneId,
 } from '../index';
@@ -160,5 +161,38 @@ describe('kb-catalog package entrypoint', () => {
     );
     expect(worldRippleSpans.length).toBeGreaterThan(0);
     expect(worldRippleSpans.every((tid) => tid === 'world-water')).toBe(true);
+  });
+
+  it('fails fast on malformed kb-ir.json payloads', () => {
+    expect(() => parseKBIR(null)).toThrow(/schemaVersion/);
+    expect(() => parseKBIR({ schemaVersion: 2 })).toThrow(/schemaVersion/);
+    expect(() =>
+      parseKBIR({
+        schemaVersion: 1,
+        contentHash: '',
+        references: {},
+        terms: [],
+        warzones: [],
+      }),
+    ).toThrow(/top-level/);
+    expect(() =>
+      parseKBIR({
+        schemaVersion: 1,
+        contentHash: 'abc',
+        stats: {
+          totalTerms: 2,
+          uniqueLearnAnchors: 0,
+          withSymptom: 0,
+          withHowToUse: 0,
+          withDeepDive: 0,
+          withReference: 0,
+          withPromptUsage: 0,
+        },
+        domains: [],
+        references: {},
+        terms: [],
+        warzones: [],
+      }),
+    ).toThrow(/totalTerms/);
   });
 });
