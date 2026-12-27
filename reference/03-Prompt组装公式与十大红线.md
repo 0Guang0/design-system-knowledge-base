@@ -1,3 +1,24 @@
+---
+type: reference
+title: Reference 03 · Prompt 组装公式与十大红线
+summary: 五件套组装公式、六大配方、跨文件冲突裁决、十大红线与 QA 合规验收清单。
+tags: [reference, prompt-formula, conflicts, red-lines, qa-checklist]
+domain: qa
+status: verified
+last_verified: 2026-12-24
+evidence: rule
+sources: [_sources/raw/repo-baseline-2026-12.md, _sources/claims/opus56-astra63-2026-12.md]
+qmd:
+  metadata:
+    type: reference
+    domain: qa
+    evidence: rule
+    status: verified
+    tier: reference
+    lang: zh-CN
+    collection: kb
+---
+
 # Reference 03 · Prompt 组装公式与十大红线
 
 > **定位**：把底座与战区硬指标组装为互不冲突、可测可控、面向高步数编码模型的提示词总装规范。操作流指引见 [Guides](../guides/01-制作高阶交互网页.md) 与 [总地图](../00-从这里开始.md)，底层概念见 [01](../learn/01-视觉排版与色彩秩序.md)·[02](../learn/02-三维物体与光影质感.md)·[03](../learn/03-动态节奏与视听物理.md)·[04](../learn/04-浏览器实时运行与性能原理.md) 底座与 [05 网页](../learn/05-网页专属概念详解.md)·[06 场景](../learn/06-三维场景专属概念详解.md)·[07 影视](../learn/07-影视短片专属概念详解.md)·[08 演示](../learn/08-演示文稿专属概念详解.md)·[09 游戏](../learn/09-游戏专属概念详解.md)，术语索引见 [GLOSSARY.md](../GLOSSARY.md)。

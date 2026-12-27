@@ -1,3 +1,24 @@
+---
+type: redirect
+title: 历史路径与锚点重定向对照表（REDIRECTS）
+summary: 记录 V1 与 V2 历史文档迁移后的旧路径、旧锚点与现行单一老家对照关系。
+tags: [redirects, migration, anchors, archive-map]
+domain: cross
+status: verified
+last_verified: 2026-12-24
+evidence: rule
+sources: [_sources/raw/repo-baseline-2026-12.md]
+qmd:
+  metadata:
+    type: redirect
+    domain: cross
+    evidence: rule
+    status: verified
+    tier: reference
+    lang: zh-CN
+    collection: kb
+---
+
 # 历史路径与锚点重定向对照表（REDIRECTS）
 
 > **用途**：遵守 `perfect-docs` 的“迁移必留重定向/别名”规范。两批历史备份均完整保留，本表记录每一次搬家后旧路径/旧锚点对应的现行唯一老家（Home）。

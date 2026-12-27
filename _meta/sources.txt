@@ -14,3 +14,5 @@
 # threejs-r187-notes = _sources/raw/threejs-r187-release-notes.md
 # wcag-21-quickref = _sources/raw/wcag-2.1-quickref.html
 # studio-bench-2026-12 = _sources/raw/bench-exp-a-g-summary.json
+
+repo-baseline-2026-12 = _sources/raw/repo-baseline-2026-12.md
