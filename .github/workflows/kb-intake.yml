@@ -1,0 +1,172 @@
+name: KB Intake Triage
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Optional issue number to triage
+        required: false
+        type: string
+  issues:
+    types:
+      - labeled
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: kb-intake-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'intake:triage' ||
+      github.event.label.name == 'kb:ready' ||
+      github.event.label.name == 'studio:ready'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check OFS factory schema
+        run: python _tools/check_ofs.py
+
+      - name: Scan for secrets
+        run: python _tools/check_secrets.py
+
+      - name: Triage issue and post handoff comment
+        uses: actions/github-script@v7
+        env:
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+          TRIGGER_LABEL: ${{ github.event.label.name }}
+        with:
+          script: |
+            const MARKER = '<!-- kb-intake-triage -->';
+            const { owner, repo } = context.repo;
+
+            const rawIssueNumber = context.payload.issue?.number ?? process.env.INPUT_ISSUE_NUMBER ?? '';
+            const trimmed = String(rawIssueNumber).trim();
+
+            if (!trimmed) {
+              const msg = 'Manual workflow_dispatch ran without issue_number; deterministic checks (check_ofs.py, check_secrets.py) passed.';
+              core.info(msg);
+              await core.summary.addHeading('KB Intake Triage').addRaw(msg).write();
+              return;
+            }
+
+            const issueNumber = Number(trimmed);
+            if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
+              core.setFailed(`Invalid issue_number: ${trimmed}`);
+              return;
+            }
+
+            const { data: issue } = await github.rest.issues.get({
+              owner,
+              repo,
+              issue_number: issueNumber,
+            });
+
+            if (issue.pull_request) {
+              core.info(`#${issueNumber} is a pull request; skipping issue triage.`);
+              return;
+            }
+
+            const normalizeSlug = (title) =>
+              String(title || '')
+                .toLowerCase()
+                .replace(/^\s*\[[^\]]+\]\s*/, '')
+                .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+
+            const targetSlug = normalizeSlug(issue.title);
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const duplicates = targetSlug
+              ? openIssues.filter(
+                  (item) =>
+                    !item.pull_request &&
+                    item.number !== issue.number &&
+                    normalizeSlug(item.title) === targetSlug
+                )
+              : [];
+
+            const bodyText = String(issue.body || '');
+            const hasSourceUrl = /(?:https?:\/\/\S+|_sources\/\S+)/i.test(bodyText);
+            const hasEvidenceType = /\b(?:empirical|external-inference|rule|synthesis)\b/i.test(bodyText);
+
+            const triggerLabel = String(process.env.TRIGGER_LABEL || '').trim();
+            const triggerDesc = triggerLabel
+              ? `label \`${triggerLabel}\``
+              : `\`${context.eventName}\``;
+
+            let nextStage = '`stages/01-triage.md` -> Human Gate 1 (`scope-approval`) -> `kb-author` / `studio-engineer`';
+            if (triggerLabel === 'kb:ready') {
+              nextStage = '`stages/01-triage.md` -> Human Gate 1 (`scope-approval`) -> `kb-author`';
+            } else if (triggerLabel === 'studio:ready') {
+              nextStage = '`stages/01-triage.md` -> Human Gate 1 (`scope-approval`) -> `studio-engineer`';
+            }
+
+            const duplicateLine =
+              duplicates.length > 0
+                ? `FOUND (${duplicates.map((d) => `#${d.number}`).join(', ')})`
+                : 'None';
+
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const commentBody = [
+              MARKER,
+              '### KB Intake Triage Handoff',
+              '',
+              `- **Trigger**: ${triggerDesc} ([run](${runUrl}))`,
+              `- **Repo checks**: \`_tools/check_ofs.py\` PASS, \`_tools/check_secrets.py\` PASS`,
+              `- **Normalized slug**: \`${targetSlug || '(empty)'}\``,
+              `- **Duplicate open issues**: ${duplicateLine}`,
+              `- **Source URL / \`_sources/\` ref**: ${hasSourceUrl ? 'PASS' : 'MISSING'}`,
+              `- **Evidence type** (\`empirical\` / \`external-inference\` / \`rule\` / \`synthesis\`): ${hasEvidenceType ? 'PASS' : 'MISSING'}`,
+              `- **Next stage**: ${nextStage}`,
+              '',
+              '_Free-tier deterministic triage (zero external LLM secrets required)._',
+            ].join('\n');
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot' && typeof c.body === 'string' && c.body.includes(MARKER)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body: commentBody,
+              });
+              core.info(`Updated triage comment ${existing.id} on #${issueNumber}.`);
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body: commentBody,
+              });
+              core.info(`Created triage comment on #${issueNumber}.`);
+            }
+
+            await core.summary.addRaw(commentBody).write();

@@ -1,0 +1,233 @@
+schemaVersion: "0.2.0"
+name: design-system-knowledge-base-factory
+description: >-
+  设计系统知识库与 studio/ 工作台的 Open Factory Spec（OFS）声明式工厂蓝图。
+  坚持零外部付费密钥、GitHub Actions 免费层（标签/手动/定时触发）与两道人工审批门禁。
+repos:
+  - "0Guang0/design-system-knowledge-base"
+secrets: []
+
+workerDefaults:
+  maxRetries: 2
+  defaultRunner: runners/ci-linux.yaml
+  browserRunner: runners/browser-qa.yaml
+  enforceZeroRawDollar: true
+  enforceOneHome: true
+  enforceEvidenceLabels:
+    - verified
+    - external-inference
+    - not-checked
+    - needs-human
+  allowedRoles:
+    - foreman
+    - triage
+    - implement
+    - review
+  readOnlyRoles:
+    - review
+  humanMergeRequired: true
+
+scorerDefaults:
+  rubricDir: scorers
+  passThreshold: 0.85
+  requireDeterministicChecksFirst: true
+  rubrics:
+    - kb-quality
+    - studio-depth
+    - prompt-conflict
+
+blueprint:
+  start: triage
+  stages:
+    triage:
+      description: 分诊 Issue 缺口、核对去重与证据状态，并提交人工范围审批。
+      type: triage
+      worker: intake-triage
+      inputs:
+        - .github/ISSUE_TEMPLATE/01-term-gap.yml
+        - .github/ISSUE_TEMPLATE/02-benchmark-update.yml
+        - REDIRECTS.md
+        - GLOSSARY.md
+      outputs:
+        - triage-handoff-comment
+        - scoped-task-brief
+      gates:
+        - scope-approval
+      timeout: 10m
+      retries: 1
+      x-prompt: stages/01-triage.md
+
+    extract-claims:
+      description: 登记只读原始素材至 _sources/raw/ 与 _meta/sources.txt，提炼主张卡片与方法卡。
+      type: extract
+      worker: kb-author
+      inputs:
+        - scoped-task-brief
+        - _sources/CONTEXT.md
+        - _meta/schema.md
+        - _templates/source-note.md
+        - _templates/claim-card.md
+      outputs:
+        - _sources/raw/
+        - _sources/claims/
+        - _sources/raw/_index.md
+        - _sources/claims/_index.md
+        - _meta/sources.txt
+      timeout: 20m
+      retries: 2
+      x-prompt: stages/02-extract-claims.md
+
+    author-kb:
+      description: 在权威知识库（learn/、guides/、reference/、GLOSSARY.md）单老家落盘正文并同步发令卡拼装页。
+      type: implement
+      worker: kb-author
+      scorer: kb-quality
+      inputs:
+        - _sources/claims/
+        - _templates/learn-concept.md
+        - _templates/guide-option.md
+        - skills/kb-authoring/SKILL.md
+      outputs:
+        - learn/
+        - guides/
+        - reference/
+        - GLOSSARY.md
+        - 发令卡拼装页.html
+      timeout: 30m
+      retries: 2
+      x-prompt: stages/03-author-kb.md
+
+    sync-studio:
+      description: 重编 KB-IR 与单元依赖图，按 8 个深度模块约束维护 studio/ 并构建离线发布单文件。
+      type: implement
+      worker: studio-engineer
+      scorer: studio-depth
+      inputs:
+        - learn/
+        - guides/
+        - reference/
+        - GLOSSARY.md
+        - studio/config/domains.json
+        - studio/config/term-aliases.json
+        - skills/studio-release/SKILL.md
+      outputs:
+        - studio/src/generated/kb-ir.json
+        - _sources/ledgers/unit-dependency-map.json
+        - studio/release/设计系统工作台.html
+      timeout: 30m
+      retries: 2
+      x-prompt: stages/04-sync-studio.md
+
+    cold-review:
+      description: 由只读审查者对照仓库规范、冲突裁决与确定性门禁结果执行冷审查，等待人工合并。
+      type: review
+      worker: cold-reviewer
+      scorer: prompt-conflict
+      inputs:
+        - pull-request-diff
+        - scorers/kb-quality/scorer.md
+        - scorers/studio-depth/scorer.md
+        - scorers/prompt-conflict/scorer.md
+      outputs:
+        - cold-review-report
+      gates:
+        - pr-merge-approval
+      timeout: 15m
+      retries: 2
+      x-prompt: stages/05-cold-review.md
+
+    refresh-wiki-and-qmd:
+      description: PR 合并后刷新 OpenWiki 工程记忆、重建本地 QMD 语义索引与周度体检状态。
+      type: maintenance
+      worker: foreman
+      inputs:
+        - merged-pr
+        - .openwiki.json
+        - .openwikiignore
+        - .qmd.yml
+      outputs:
+        - openwiki/
+        - qmd-index-refreshed
+        - studio/docs/decisions.tsv
+      timeout: 15m
+      retries: 1
+      x-prompt: stages/06-refresh-wiki-and-qmd.md
+
+  transitions:
+    - from: triage
+      to: extract-claims
+      "on": scope-approved
+      when: "去重与证据检查通过，且人工审批通过 scope-approval 门禁并打标 kb:ready 或 studio:ready"
+    - from: extract-claims
+      to: author-kb
+      "on": claims-ready
+      when: "原件已登记到 _meta/sources.txt，主张卡片带合法证据状态且 _index.md 零漂移"
+    - from: extract-claims
+      to: sync-studio
+      "on": studio-only-change
+      when: "变更仅涉及 studio/ 代码、配置或测试，且不改写 SSOT 权威正文"
+    - from: author-kb
+      to: sync-studio
+      "on": kb-validated
+      when: "sync_picker.py --check、check_frontmatter.py --mode strict 与 check_kb_links.py 全绿"
+    - from: sync-studio
+      to: cold-review
+      "on": studio-validated
+      when: "build_kb_ir.py --check、lint:boundaries、typecheck、test 与 build_release.mjs 全绿"
+    - from: cold-review
+      to: author-kb
+      "on": kb-changes-requested
+      when: "冷审查指出 SSOT、frontmatter、相对链接、单一老家或 4.1/4.2 互斥冲突问题"
+      maxIterations: 2
+    - from: cold-review
+      to: sync-studio
+      "on": studio-changes-requested
+      when: "冷审查指出深度模块边界、类型收窄、备份协议或行为测试回归"
+      maxIterations: 2
+    - from: cold-review
+      to: refresh-wiki-and-qmd
+      "on": pr-merged
+      when: "人工审批通过 pr-merge-approval 门禁并将 PR 合并至主分支"
+
+  gates:
+    - id: scope-approval
+      stage: triage
+      type: human-approval
+      check: "维护者核对分诊评论中的范围、重复单与证据级别，确认后手动添加 kb:ready 或 studio:ready 标签"
+      required: true
+    - id: pr-merge-approval
+      stage: cold-review
+      type: human-approval
+      check: "维护者审查冷审查报告、CI 确定性检查与风险影响后手动合并 PR"
+      required: true
+
+x-github:
+  repository: "0Guang0/design-system-knowledge-base"
+  costPosture: "free-tier-zero-external-secrets"
+  triggers:
+    labels:
+      - "intake:triage"
+      - "kb:ready"
+      - "studio:ready"
+    manualDispatch: true
+    pullRequestChecks: true
+    weeklyAuditCron: "0 2 * * 1"
+  workflows:
+    verify: ".github/workflows/verify.yml"
+    intake: ".github/workflows/kb-intake.yml"
+    weeklyAudit: ".github/workflows/weekly-audit.yml"
+  issueForms:
+    - ".github/ISSUE_TEMPLATE/01-term-gap.yml"
+    - ".github/ISSUE_TEMPLATE/02-benchmark-update.yml"
+  serviceSlots:
+    ticketTracker: "GitHub Issues"
+    ticketSource: "Issue forms and weekly-audit workflow"
+    gitHost: "GitHub"
+    orchestrator: "GitHub Actions"
+    runner: "GitHub-hosted ubuntu-latest (disposable)"
+    observabilityPlatform: "none (Actions run pages suffice)"
+  automations:
+    - "automations/issue-intake/automation.md"
+    - "automations/pr-review/automation.md"
+    - "automations/weekly-audit/automation.md"
+    - "automations/retro-sample/automation.md"

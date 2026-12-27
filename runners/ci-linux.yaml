@@ -1,0 +1,58 @@
+schemaVersion: "0.2.0"
+id: ci-linux
+kind: runner
+description: 一次性 GitHub Actions Linux Runner，执行知识库确定性门禁、OFS 校验与 Studio 构建测试（零外部付费依赖）
+provider: github-actions
+disposable: true
+persistence: none
+costTier: free
+os: ubuntu-latest
+runtime:
+  node: "20"
+  python: "3.12"
+  cache:
+    manager: npm
+    dependencyPath: studio/package-lock.json
+externalDependencies: []
+secrets: []
+permissions:
+  default:
+    contents: read
+  elevatedByWorkflow:
+    kb-intake:
+      contents: read
+      issues: write
+    weekly-audit:
+      contents: read
+      issues: write
+capabilities:
+  - python-stdlib-validators
+  - node-typecheck-and-vitest
+  - dependency-cruiser-boundaries
+  - vite-single-file-build
+checks:
+  - python scripts/check_docs.py --check-manifest
+  - python scripts/sync_picker.py --check
+  - python _tools/check_secrets.py
+  - python _tools/check_frontmatter.py --mode strict
+  - python _tools/gen_index.py _sources/raw _sources/claims --check
+  - python _tools/check_kb_links.py
+  - python _tools/check_ofs.py
+  - python studio/scripts/build_kb_ir.py --check
+  - cd studio && npm ci && npm run lint:boundaries && npm run typecheck && npm run test && npx vite build
+observability:
+  platform: none
+  note: GitHub Actions 原生运行日志即观测记录，无需额外第三方追踪平台
+cleanup:
+  mode: ephemeral-vm
+  note: Run 结束即销毁虚拟机，唯一持久化状态位于 GitHub Issues、Git host 与 Orchestrator 运行记录
+x-github:
+  actions:
+    checkout: actions/checkout@v4
+    setupPython: actions/setup-python@v5
+    setupNode: actions/setup-node@v4
+    script: actions/github-script@v7
+  workflows:
+    - .github/workflows/verify.yml
+    - .github/workflows/kb-intake.yml
+    - .github/workflows/weekly-audit.yml

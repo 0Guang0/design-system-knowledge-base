@@ -1,0 +1,54 @@
+schemaVersion: "0.2.0"
+id: browser-qa
+kind: runner
+description: 一次性 GitHub Actions Linux + Chromium/Playwright 冒烟 Runner，验证离线单文件工作台双视口渲染与 V2 备份载荷
+provider: github-actions
+disposable: true
+persistence: none
+costTier: free
+os: ubuntu-latest
+runtime:
+  node: "20"
+  browser: chromium
+  automation: playwright
+  installStrategy: isolated-runner-only
+  note: playwright 不写入 studio/package.json，保持工作台生产/开发依赖零膨胀
+externalDependencies:
+  - name: playwright
+    scope: runner-ephemeral
+    requiredInRepoPackageJson: false
+  - name: chromium
+    scope: runner-ephemeral
+    installCommand: npx playwright install --with-deps chromium
+secrets: []
+permissions:
+  default:
+    contents: read
+targetArtifact: studio/release/设计系统工作台.html
+entrypoint: node studio/tests/e2e/smoke.mjs
+viewports:
+  - name: desktop
+    width: 1440
+    height: 900
+  - name: mobile
+    width: 390
+    height: 844
+assertions:
+  - zero-console-errors
+  - zero-page-errors
+  - zero-horizontal-overflow
+  - backup-modal-v2-payload-schemaVersion-2-and-pageId-design-system-workbench
+skipBehavior:
+  whenPlaywrightMissing: exit-0-with-skip-notice
+  note: 若本地或未装 Playwright 的 Runner 直接调用 smoke.mjs，脚本打印 SKIP 并以退出码 0 返回；本 Runner 必须在执行前显式安装 Playwright 与 Chromium 以完成真实验证
+observability:
+  platform: none
+  note: 通过 GitHub Actions 运行日志输出双视口溢出像素、控制台错误与页面错误计数
+cleanup:
+  mode: ephemeral-vm
+  note: Run 结束即销毁 Runner 与临时 Chromium 缓存，不回写任何文件到仓库
+x-github:
+  actions:
+    checkout: actions/checkout@v4
+    setupNode: actions/setup-node@v4
+  recommendedTrigger: pull_request 涉及 studio/release/ 或 studio/src/app/ 或手动 workflow_dispatch

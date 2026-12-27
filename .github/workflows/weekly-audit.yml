@@ -1,0 +1,210 @@
+name: Weekly Audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check docs and URL manifest
+        id: check_docs
+        continue-on-error: true
+        run: python scripts/check_docs.py --check-manifest
+
+      - name: Check picker single-source sync
+        id: sync_picker
+        continue-on-error: true
+        run: python scripts/sync_picker.py --check
+
+      - name: Scan for secrets
+        id: check_secrets
+        continue-on-error: true
+        run: python _tools/check_secrets.py
+
+      - name: Check frontmatter (strict mode)
+        id: check_frontmatter
+        continue-on-error: true
+        run: python _tools/check_frontmatter.py --mode strict
+
+      - name: Check generated _sources indexes
+        id: gen_index
+        continue-on-error: true
+        run: python _tools/gen_index.py _sources/raw _sources/claims --check
+
+      - name: Check KB links
+        id: check_kb_links
+        continue-on-error: true
+        run: python _tools/check_kb_links.py
+
+      - name: Check OFS factory schema
+        id: check_ofs
+        continue-on-error: true
+        run: python _tools/check_ofs.py
+
+      - name: Run vault health check
+        id: vault_health
+        continue-on-error: true
+        run: python _tools/vault_health_check.py --dir .
+
+      - name: Check KB-IR parity
+        id: build_kb_ir
+        continue-on-error: true
+        run: python studio/scripts/build_kb_ir.py --check
+
+      - name: Report audit results to [weekly-audit] issue
+        id: report
+        uses: actions/github-script@v7
+        env:
+          OUTCOME_CHECK_DOCS: ${{ steps.check_docs.outcome }}
+          OUTCOME_SYNC_PICKER: ${{ steps.sync_picker.outcome }}
+          OUTCOME_CHECK_SECRETS: ${{ steps.check_secrets.outcome }}
+          OUTCOME_CHECK_FRONTMATTER: ${{ steps.check_frontmatter.outcome }}
+          OUTCOME_GEN_INDEX: ${{ steps.gen_index.outcome }}
+          OUTCOME_CHECK_KB_LINKS: ${{ steps.check_kb_links.outcome }}
+          OUTCOME_CHECK_OFS: ${{ steps.check_ofs.outcome }}
+          OUTCOME_VAULT_HEALTH: ${{ steps.vault_health.outcome }}
+          OUTCOME_BUILD_KB_IR: ${{ steps.build_kb_ir.outcome }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const checks = [
+              {
+                name: 'Docs & URL manifest',
+                cmd: 'python scripts/check_docs.py --check-manifest',
+                outcome: process.env.OUTCOME_CHECK_DOCS,
+              },
+              {
+                name: 'Picker single-source sync',
+                cmd: 'python scripts/sync_picker.py --check',
+                outcome: process.env.OUTCOME_SYNC_PICKER,
+              },
+              {
+                name: 'Secrets scan',
+                cmd: 'python _tools/check_secrets.py',
+                outcome: process.env.OUTCOME_CHECK_SECRETS,
+              },
+              {
+                name: 'Frontmatter (strict)',
+                cmd: 'python _tools/check_frontmatter.py --mode strict',
+                outcome: process.env.OUTCOME_CHECK_FRONTMATTER,
+              },
+              {
+                name: 'Generated _sources indexes',
+                cmd: 'python _tools/gen_index.py _sources/raw _sources/claims --check',
+                outcome: process.env.OUTCOME_GEN_INDEX,
+              },
+              {
+                name: 'KB links',
+                cmd: 'python _tools/check_kb_links.py',
+                outcome: process.env.OUTCOME_CHECK_KB_LINKS,
+              },
+              {
+                name: 'OFS factory schema',
+                cmd: 'python _tools/check_ofs.py',
+                outcome: process.env.OUTCOME_CHECK_OFS,
+              },
+              {
+                name: 'Vault health check',
+                cmd: 'python _tools/vault_health_check.py --dir .',
+                outcome: process.env.OUTCOME_VAULT_HEALTH,
+              },
+              {
+                name: 'KB-IR parity',
+                cmd: 'python studio/scripts/build_kb_ir.py --check',
+                outcome: process.env.OUTCOME_BUILD_KB_IR,
+              },
+            ];
+
+            const failed = checks.filter((c) => c.outcome !== 'success');
+            const hasFailure = failed.length > 0;
+            const overall = hasFailure
+              ? `FAIL (${failed.length}/${checks.length} failed)`
+              : `PASS (${checks.length}/${checks.length} passed)`;
+
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const timestamp = new Date().toISOString();
+
+            const rows = checks.map((c) => {
+              const status = c.outcome === 'success' ? 'PASS' : `FAIL (${c.outcome || 'unknown'})`;
+              return `| ${c.name} | \`${c.cmd}\` | ${status} |`;
+            });
+
+            const report = [
+              `### Weekly Audit — ${overall}`,
+              '',
+              `- **Timestamp (UTC)**: \`${timestamp}\``,
+              `- **Trigger**: \`${context.eventName}\``,
+              `- **Run**: [Actions Run #${context.runId}](${runUrl})`,
+              '',
+              '| Check | Command | Status |',
+              '| :--- | :--- | :--- |',
+              ...rows,
+              '',
+              '_Free-tier deterministic audit (zero external LLM secrets required)._',
+            ].join('\n');
+
+            await core.summary.addRaw(report).write();
+
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const existing = openIssues
+              .filter(
+                (item) =>
+                  !item.pull_request &&
+                  String(item.title || '').toLowerCase().includes('[weekly-audit]')
+              )
+              .sort((a, b) => a.number - b.number)[0];
+
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body: report,
+              });
+              core.info(`Commented weekly audit report on existing issue #${existing.number}.`);
+            } else {
+              const { data: created } = await github.rest.issues.create({
+                owner,
+                repo,
+                title: '[weekly-audit] 周期体检报告',
+                body: report,
+              });
+              core.info(`Created new [weekly-audit] issue #${created.number}.`);
+            }
+
+            core.setOutput('has_failure', hasFailure ? 'true' : 'false');
+            core.setOutput('failed_checks', failed.map((c) => c.name).join(', '));
+
+      - name: Fail job if any check failed
+        if: steps.report.outputs.has_failure == 'true'
+        env:
+          FAILED_CHECKS: ${{ steps.report.outputs.failed_checks }}
+        run: |
+          echo "Weekly audit failed checks: $FAILED_CHECKS"
+          exit 1
