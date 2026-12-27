@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://design-system.local/_meta/schemas/unit-dependency-map.schema.json",
+  "title": "Unit Dependency Map Schema (unit-dependency-map-v1)",
+  "description": "Aligned with learn-from-materials incremental update contract unit-dependency-map-v1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "pageId", "entries"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "learn-from-materials/unit-dependency-map-v1"
+    },
+    "pageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceKey",
+          "contentHash",
+          "unitIds",
+          "claimIds",
+          "derivedRefs"
+        ],
+        "properties": {
+          "sourceKey": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable locator key formatted as <filename>#<locator-type>:<index>."
+          },
+          "contentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "64-hex SHA-256 hash of the source block text."
+          },
+          "unitIds": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
+          "claimIds": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
+          "derivedRefs": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://design-system.local/_meta/schemas/ofs-factory.schema.json",
+  "title": "Open Factory Spec (factory.yaml) Lightweight Schema",
+  "description": "Validates core OFS factory.yaml structure while permitting x-* extension fields such as x-github.",
+  "type": "object",
+  "required": ["schemaVersion", "name", "blueprint"],
+  "properties": {
+    "schemaVersion": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "integer", "minimum": 1 }
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "repos": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "url": { "type": "string", "minLength": 1 },
+                  "branch": { "type": "string" },
+                  "path": { "type": "string" }
+                },
+                "patternProperties": { "^x-": {} },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              { "type": "object" }
+            ]
+          }
+        }
+      ]
+    },
+    "secrets": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "env": { "type": "string" },
+                  "required": { "type": "boolean" },
+                  "description": { "type": "string" }
+                },
+                "patternProperties": { "^x-": {} },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object" }
+            ]
+          }
+        }
+      ]
+    },
+    "workerDefaults": { "$ref": "#/$defs/extensibleObject" },
+    "scorerDefaults": { "$ref": "#/$defs/extensibleObject" },
+    "blueprint": {
+      "type": "object",
+      "required": ["start", "stages"],
+      "properties": {
+        "start": { "type": "string", "minLength": 1 },
+        "stages": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/stage" }
+        },
+        "transitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/transition" }
+        },
+        "gates": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/gate" }
+            },
+            {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/$defs/gate" }
+            }
+          ]
+        }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+    "x-github": {
+      "type": "object",
+      "description": "GitHub Actions / Issue Forms extension block."
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "extensibleObject": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": true
+    },
+    "stage": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "type": { "type": "string" },
+        "worker": {
+          "oneOf": [{ "type": "string" }, { "type": "object" }]
+        },
+        "scorer": {
+          "oneOf": [{ "type": "string" }, { "type": "object" }]
+        },
+        "inputs": { "type": "array", "items": { "type": "string" } },
+        "outputs": { "type": "array", "items": { "type": "string" } },
+        "timeout": { "type": "string" },
+        "retries": { "type": "integer", "minimum": 0 },
+        "gates": { "type": "array", "items": { "type": "string" } }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+    "transition": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "on": { "type": "string" },
+        "when": { "type": "string" },
+        "maxIterations": { "type": "integer", "minimum": 1 }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+    "gate": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "stage": { "type": "string" },
+        "type": { "type": "string" },
+        "command": { "type": "string" },
+        "check": { "type": "string" },
+        "required": { "type": "boolean" },
+        "threshold": { "type": "number" }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    }
+  }
+}

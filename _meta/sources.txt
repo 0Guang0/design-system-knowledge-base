@@ -1,0 +1,16 @@
+# Source Key Registry (_meta/sources.txt)
+# Maps short stable citation keys to immutable files under _sources/raw/.
+#
+# Format:
+#   <kebab-case-key> = _sources/raw/<filename>
+#
+# Rules:
+# - One entry per line; blank lines and '#' comments are ignored.
+# - Keys must be unique, lowercase kebab-case, and never reused for a different file.
+# - Referenced in Markdown frontmatter (`sources[].key`) and inline citations `(<key> <position>)`.
+# - Files under _sources/raw/ are immutable; if a source is revised, add a new versioned file and key.
+#
+# Examples (uncomment and replace once real raw sources are ingested):
+# threejs-r187-notes = _sources/raw/threejs-r187-release-notes.md
+# wcag-21-quickref = _sources/raw/wcag-2.1-quickref.html
+# studio-bench-2026-12 = _sources/raw/bench-exp-a-g-summary.json

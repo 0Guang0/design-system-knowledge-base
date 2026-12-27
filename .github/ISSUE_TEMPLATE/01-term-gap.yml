@@ -1,0 +1,83 @@
+name: 术语缺口 / 逆向案例提案
+description: 提交需要补录的新术语、概念缺口或可复用的逆向拆解案例。
+title: "[term-gap] "
+labels:
+  - term-gap
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请只填写**一个**核心术语或案例缺口，方便按 SSOT 规则落盘到唯一的「老家」文档。
+
+  - type: input
+    id: term_name
+    attributes:
+      label: 术语 / 案例名称
+      description: 建议同时给出中文名与英文原名（如有）。
+      placeholder: 例如：实例化绘制 / InstancedMesh
+    validations:
+      required: true
+
+  - type: dropdown
+    id: domain
+    attributes:
+      label: 所属领域（匹配全库 10 大领域）
+      description: 选择该术语最主要归属的单个领域。
+      options:
+        - visual — 平面视觉与排版
+        - 3d — 三维造型与光影
+        - motion — 动态与声画物理
+        - perf — 交互与性能兼容
+        - web — 交互网页
+        - world — 3D 数字场景
+        - film — 影视短片
+        - deck — 交互演示文稿
+        - game — 浏览器小游戏
+        - qa — 质量验收
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: warzones
+    attributes:
+      label: 关联战区（可多选）
+      description: 勾选会用到该术语或案例的发令战区。
+      options:
+        - label: web — 交互网页
+        - label: world — 3D 数字场景
+        - label: film — 影视短片
+        - label: deck — 交互演示文稿
+        - label: game — 浏览器小游戏
+
+  - type: textarea
+    id: source_urls
+    attributes:
+      label: 来源链接 / 参考材料
+      description: 每行一个 URL、规范文档、仓库 commit 或本地 `_sources/` 键名。
+      placeholder: |
+        https://threejs.org/docs/
+        https://example.com/case-study
+    validations:
+      required: true
+
+  - type: dropdown
+    id: evidence_type
+    attributes:
+      label: 证据类型
+      description: 选择当前支撑材料属于哪一类证据。
+      options:
+        - empirical（本机实测 / 可复现脚本输出）
+        - external-inference（外部文档 / 源码推断，待本机复测）
+        - rule（设计或工程硬规则 / 约束）
+        - synthesis（多来源综合归纳）
+    validations:
+      required: true
+
+  - type: textarea
+    id: gap_reason
+    attributes:
+      label: 为什么这个缺口重要
+      description: 说明缺失它会导致什么误判、常见踩坑或 AI 生成翻车现象，以及建议补充到哪份文档。
+      placeholder: 例如：当前 AI 常将数百个重复物体逐一 Mesh 创建，导致 Draw Calls 飙升掉帧……
+    validations:
+      required: true

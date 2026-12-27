@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "learn-from-materials/methods-v1",
+  "libraryId": "design-system-starter",
+  "title": "方法卡模板示例库",
+  "language": "zh-CN",
+  "status": "extracted",
+  "note": "复制本文件并替换为真实来源、sourceIds 与逐字短引文；若来源无可用方法，将 status 设为 none 并将 methods 置空数组。",
+  "methods": [
+    {
+      "id": "m-starter-example",
+      "version": "1.0.0",
+      "kind": "framework",
+      "name": "示例方法名称",
+      "summary": "一句话说明该方法解决什么问题与产出什么。",
+      "problem": "描述缺少该方法时的具体问题。",
+      "when": "说明适用场景与触发时机。",
+      "prerequisites": [
+        "已确认问题边界与可观察目标。"
+      ],
+      "limitations": [
+        "原文未给出普遍适用保证或量化阈值。"
+      ],
+      "rationale": "说明来源支撑的作用机制或原因。",
+      "steps": [
+        {
+          "action": "执行第一步动作。",
+          "input": "该步骤所需的输入。",
+          "output": "该步骤产出的中间结果。",
+          "check": "验证该步骤完成的可观察标准。"
+        }
+      ],
+      "successChecks": [
+        "所有步骤产物均已通过对应检查条件。"
+      ],
+      "tags": [
+        "模板",
+        "示例",
+        "method-starter"
+      ],
+      "evidence": "material",
+      "source": "example-source.md · Section 1",
+      "sources": [
+        {
+          "locator": "example-source.md · Section 1",
+          "sourceIds": [
+            "src-000000000000-document-00001"
+          ],
+          "quote": "Replace with a short verbatim excerpt from the immutable source."
+        }
+      ],
+      "parents": []
+    }
+  ]
+}

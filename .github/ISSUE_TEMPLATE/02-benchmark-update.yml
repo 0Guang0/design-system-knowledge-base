@@ -1,0 +1,76 @@
+name: 实测基线 / 版本规范更新
+description: 记录工具链升级或实测数据变更（如 three@r188、three-mesh-bvh、HyperFrames、FFmpeg、Blender）。
+title: "[benchmark] "
+labels:
+  - benchmark-update
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交性能基线、API 变动或版本实测更新时，请附上**可复现命令与真实测量环境**，避免把猜测写入 `reference/`。
+
+  - type: input
+    id: tool_version
+    attributes:
+      label: 工具 / 库与版本
+      description: 写明升级前后的精确版本号或 commit。
+      placeholder: 例如：three@r187 -> three@r188 / three-mesh-bvh@0.x / HyperFrames@x.y
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 实测环境
+      description: 操作系统、CPU/GPU、浏览器与版本号、Node / Python / FFmpeg / Blender 版本。
+      placeholder: |
+        OS: Windows 11 / Ubuntu 24.04
+        GPU: RTX 4070 / Apple M3 Pro
+        Browser: Chrome 131
+        Runtime: Node 20.x, Python 3.12.x
+    validations:
+      required: true
+
+  - type: textarea
+    id: command_or_script
+    attributes:
+      label: 复现命令 / 测试脚本
+      description: 提供可直接复制执行的命令、脚本路径或最小复现步骤。
+      render: bash
+      placeholder: |
+        npm run verify
+        node bench/scene-drawcalls.mjs --count 5000
+    validations:
+      required: true
+
+  - type: textarea
+    id: metrics_evidence
+    attributes:
+      label: 实测指标与证据
+      description: 列出变更前后关键数字（帧率、耗时的 p50/p95、Draw Calls、包体积、导出 API 差异等）以及日志或附件链接。
+      placeholder: |
+        - 升级前：Draw Calls=1240, FPS=38
+        - 升级后：Draw Calls=42, FPS=60
+        - 导出变更：...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: affected_ref
+    attributes:
+      label: 受影响的参考规范文档
+      description: 选择需要同步更新的 SSOT 参考文档。
+      options:
+        - reference/01-视觉布局与无障碍硬指标.md
+        - reference/02-Three.js实时3D与性能规范.md
+        - reference/03-Prompt组装公式与十大红线.md
+        - 其他（请在补充说明中写明具体路径）
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 兼容性影响与补充说明
+      description: 可选：破坏性变更、降级策略、或需要同步检查的发令卡 / 校验脚本。
+      placeholder: 例如：需同步核对 scripts/check_docs.py 中 THREE_MOD_DIR 导出白名单。

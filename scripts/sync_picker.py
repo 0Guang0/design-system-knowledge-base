@@ -37,8 +37,14 @@ WARZONES_PREFIX = "const WARZONES = "
 WARZONES_SUFFIX = ";\n"
 
 
+def strip_frontmatter(text: str) -> str:
+    clean = text.lstrip("\ufeff")
+    m = re.match(r"^---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|\Z)", clean, re.DOTALL)
+    return clean[m.end() :] if m else clean
+
+
 def parse_guide(guide_path: Path, wz_id: str, label: str, rel_file: str) -> dict:
-    txt = guide_path.read_text(encoding="utf-8")
+    txt = strip_frontmatter(guide_path.read_text(encoding="utf-8"))
 
     m41 = re.search(r"### 4\.1.*?```text\n(.*?)\n```", txt, re.S)
     if not m41:

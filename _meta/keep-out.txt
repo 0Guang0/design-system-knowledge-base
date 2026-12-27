@@ -1,0 +1,40 @@
+# Secret and leak scanning patterns for _tools/check_secrets.py
+# Format: one pattern per line. Empty lines and '#' comments are ignored.
+# Prefix with 'regex:' for regular expressions; otherwise literal substring match.
+# NEVER put any real API key, token, private phrase, or client secret in this file.
+
+# Known API key and token prefixes (literal)
+as_sk_
+sk-proj-
+sk-ant-
+ghp_
+gho_
+ghu_
+ghs_
+ghr_
+github_pat_
+xoxb-
+xoxp-
+xoxa-
+xoxr-
+glpat-
+pypi-
+
+# Private key headers (literal)
+BEGIN PRIVATE KEY
+BEGIN RSA PRIVATE KEY
+BEGIN EC PRIVATE KEY
+BEGIN DSA PRIVATE KEY
+BEGIN OPENSSH PRIVATE KEY
+BEGIN PGP PRIVATE KEY BLOCK
+
+# High-signal secret assignments and bearer tokens (regex)
+regex:(?i)\bBearer\s+[A-Za-z0-9\-._~+/]{20,}=*
+regex:(?i)(api[_-]?key|access[_-]?token|secret[_-]?key|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9\-._~+/]{16,}
+regex:\bsk-[A-Za-z0-9_-]{20,}\b
+regex:\b(AKIA|ASIA)[0-9A-Z]{16}\b
+regex:\bAIza[0-9A-Za-z_-]{35}\b
+regex:\bnpm_[A-Za-z0-9]{30,}\b
+
+# Project-specific confidential phrases (icm-architect keep-out list)
+# Add regex: or literal entries below when ingesting private transcripts/contracts.
