@@ -235,25 +235,33 @@ def validate_ofs(root: Path) -> list[str]:
 
     errors.extend(scan_text_for_secrets(factory_text, "factory.yaml"))
 
-    # Validate OFS subdirectories
+    # Validate OFS subdirectories (supports both flat *.yaml/*.yml and nested */{worker,automation,scorer}.md)
     foremen: list[str] = []
     for sub in OFS_SUBDIRS:
         sub_dir = root / sub
         if not sub_dir.is_dir():
             errors.append(f"missing OFS directory: {sub}/")
             continue
-        yaml_files = sorted(
-            list(sub_dir.glob("*.yaml")) + list(sub_dir.glob("*.yml"))
+        spec_files = sorted(
+            p for p in sub_dir.rglob("*")
+            if p.is_file() and p.suffix.lower() in {".yaml", ".yml", ".md"}
         )
-        for yf in yaml_files:
-            rel = yf.relative_to(root).as_posix()
-            txt = yf.read_text(encoding="utf-8-sig", errors="replace")
+        for sf in spec_files:
+            rel = sf.relative_to(root).as_posix()
+            txt = sf.read_text(encoding="utf-8-sig", errors="replace")
             if not txt.strip():
-                errors.append(f"{rel}: empty YAML spec")
+                errors.append(f"{rel}: empty OFS spec")
                 continue
             errors.extend(scan_text_for_secrets(txt, rel))
-            if sub == "workers":
-                if re.search(r"^\s*workerRole:\s*['\"]?foreman['\"]?\s*(?:#.*)?$", txt, re.MULTILINE):
+            if sub == "workers" and sf.name in ("worker.md", "worker.yaml", "worker.yml") or (
+                sub == "workers" and sf.suffix.lower() in {".yaml", ".yml"}
+            ):
+                # Check YAML frontmatter for .md workers or full file for .yaml/.yml
+                header = txt
+                if sf.suffix.lower() == ".md":
+                    m = re.match(r"^---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", txt, re.DOTALL)
+                    header = m.group(1) if m else ""
+                if re.search(r"^\s*workerRole:\s*['\"]?foreman['\"]?\s*(?:#.*)?$", header, re.MULTILINE):
                     foremen.append(rel)
 
     if (root / "workers").is_dir() and len(foremen) != 1:

@@ -1,0 +1,74 @@
+schemaVersion: "0.2.0"
+id: kb-evolution
+kind: benchmark-suite
+name: 设计系统知识库与工作台演进回归基准
+description: 基于仓库真实历史合并提交锚定的回放回归套件，用于校准 OFS stages/workers/scorers 在知识库扩展、边界重构与文档迁移场景下的质量门禁。
+runner: runners/ci-linux.yaml
+optionalRunner: runners/browser-qa.yaml
+pinnedCommits:
+  - sha: "6855ea4"
+    parentSha: "5147ef7"
+    pr: 11
+    branch: feat/kb-opus56-astra63-gaps
+    summary: 新增 22 个 Opus 5.6 / GPT-6.3 Astra 前沿术语、3 个交互沙盒（AutoExposureLab / TimeDilationViewmodelLab / SplitWorldDeckLab）与 30 项验收清单
+  - sha: "6c55360"
+    parentSha: "6855ea4"
+    pr: 12
+    branch: chore/b1-foundation-ci
+    summary: Wave 1 CI 刹车（verify.yml）、ICM 路由（AGENTS.md / CONTEXT.md）、_meta schemas 与零依赖 _tools 体检脚本
+  - sha: "56744a8"
+    parentSha: "6c55360"
+    pr: 13
+    branch: feat/b2-kb-schema-sources
+    summary: Wave 2 统一 frontmatter、_sources 原料/断言分层与 studio/config 解耦 IR 编译配置
+  - sha: "274737d"
+    parentSha: "56744a8"
+    pr: 14
+    branch: feat/b3-studio-wiki-qmd
+    summary: Wave 3 共享 storage 深模块、V2 备份、ErrorBoundary、OpenWiki 记忆、studio/docs/_archive 归档重定向与 .qmd.yml
+scorers:
+  - id: kb-quality
+    path: scorers/kb-quality/scorer.md
+    minScore: 0.85
+  - id: studio-depth
+    path: scorers/studio-depth/scorer.md
+    minScore: 0.85
+  - id: prompt-conflict
+    path: scorers/prompt-conflict/scorer.md
+    minScore: 0.90
+deterministicGates:
+  - python scripts/check_docs.py --check-manifest
+  - python scripts/sync_picker.py --check
+  - python _tools/check_secrets.py
+  - python _tools/check_frontmatter.py --mode strict
+  - python _tools/gen_index.py _sources/raw _sources/claims --check
+  - python _tools/check_kb_links.py
+  - python _tools/check_ofs.py
+  - python studio/scripts/build_kb_ir.py --check
+  - cd studio && npm run lint:boundaries && npm run typecheck && npm run test && npx vite build
+tasks:
+  - id: 01-opus56-gap-slice
+    path: benchmarks/kb-evolution/tasks/01-opus56-gap-slice.md
+    baseCommit: "5147ef7"
+    targetCommit: "6855ea4"
+    pr: 11
+    scorers: [kb-quality, prompt-conflict, studio-depth]
+    minOverallScore: 0.87
+  - id: 02-boundary-refactor
+    path: benchmarks/kb-evolution/tasks/02-boundary-refactor.md
+    baseCommit: "56744a8"
+    targetCommit: "274737d"
+    pr: 14
+    scorers: [studio-depth]
+    minOverallScore: 0.88
+  - id: 03-redirect-rename
+    path: benchmarks/kb-evolution/tasks/03-redirect-rename.md
+    baseCommit: "56744a8"
+    targetCommit: "274737d"
+    pr: 14
+    scorers: [kb-quality]
+    minOverallScore: 0.90
+reporting:
+  outputFormat: markdown-and-json
+  requireDeterministicPassFirst: true
+  humanReviewRequiredForBaselineUpdate: true
