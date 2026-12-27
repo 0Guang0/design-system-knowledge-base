@@ -1,3 +1,24 @@
+---
+type: glossary
+title: 全库术语中英对照词典（GLOSSARY）
+summary: 收录全库中英规范术语、大白话解释及 Learn 详解老家与 Reference 硬指标跳转索引。
+tags: [glossary, terminology, bilingual, anchor-index]
+domain: cross
+status: verified
+last_verified: 2026-12-24
+evidence: synthesis
+sources: [_sources/raw/repo-baseline-2026-12.md, _sources/claims/opus56-astra63-2026-12.md]
+qmd:
+  metadata:
+    type: glossary
+    domain: cross
+    evidence: synthesis
+    status: verified
+    tier: reference
+    lang: zh-CN
+    collection: kb
+---
+
 # 全库术语中英对照词典（GLOSSARY）
 
 > **用法**：遇到看不懂的英文缩写或行业名词时按分类在此检索。每个词条只给出**大白话直译 + 唯一详解章节（Learn）+ 对应工程硬标准（Reference）**。

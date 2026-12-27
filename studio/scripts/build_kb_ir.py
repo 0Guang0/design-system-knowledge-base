@@ -2,10 +2,12 @@
 """Compile root Markdown knowledge base into studio/src/generated/kb-ir.json.
 
 Single-source compiler (zero third-party dependencies, Python 3.10+).
-Reuses scripts/sync_picker.py for guides/01..05 section 4.1/4.2 parity.
+Loads declarative mappings from studio/config/*.json, reuses scripts/sync_picker.py
+for guides/01..05 section 4.1/4.2 parity and frontmatter stripping, and emits
+_sources/ledgers/unit-dependency-map.json for incremental impact tracking.
 
 Usage:
-  python studio/scripts/build_kb_ir.py          # Generate kb-ir.json (if changed) and run checks
+  python studio/scripts/build_kb_ir.py          # Generate kb-ir.json & unit-dependency-map.json (if changed)
   python studio/scripts/build_kb_ir.py --check  # Assert integrity & parity without writing files
 """
 from __future__ import annotations
@@ -22,7 +24,13 @@ from typing import Any
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[2]
+CONFIG_DIR = ROOT / "studio" / "config"
+DOMAINS_CONFIG_PATH = CONFIG_DIR / "domains.json"
+TERM_ALIASES_CONFIG_PATH = CONFIG_DIR / "term-aliases.json"
 OUT_PATH = ROOT / "studio" / "src" / "generated" / "kb-ir.json"
+DEP_MAP_PATH = ROOT / "_sources" / "ledgers" / "unit-dependency-map.json"
+DEP_MAP_SCHEMA_VERSION = "learn-from-materials/unit-dependency-map-v1"
+DEP_MAP_PAGE_ID = "design-system-kb"
 
 SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
@@ -30,154 +38,82 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import sync_picker  # noqa: E402
 
-DOMAIN_SECTION_MAP = {
-    "一、": ("visual", "平面视觉与排版"),
-    "二、": ("3d", "三维造型与光影"),
-    "三、": ("motion", "动态与声画物理"),
-    "四、": ("perf", "交互与性能兼容"),
-}
 
-WARZONE_DOMAIN_MAP = {
-    "网页": ("web", "交互网页"),
-    "场景": ("world", "3D 数字场景"),
-    "短片": ("film", "影视短片"),
-    "演示": ("deck", "交互演示文稿"),
-    "游戏": ("game", "浏览器小游戏"),
-    "验收": ("qa", "质量验收"),
-}
+def _load_json_object(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ValueError(f"Missing required config file: {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in config file {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"Config file {path} must contain a top-level JSON object")
+    return data
 
-DOMAIN_ORDER = [
-    ("visual", "平面视觉与排版"),
-    ("3d", "三维造型与光影"),
-    ("motion", "动态与声画物理"),
-    ("perf", "交互与性能兼容"),
-    ("web", "交互网页"),
-    ("world", "3D 数字场景"),
-    ("film", "影视短片"),
-    ("deck", "交互演示文稿"),
-    ("game", "浏览器小游戏"),
-    ("qa", "质量验收"),
-]
 
-# Explicit high-precision aliases per term id for reverse-linking guide prompt lines.
-# Pure ASCII alphanumeric aliases use word boundaries to avoid mid-identifier matches.
-TERM_ALIASES: dict[str, list[str]] = {
-    # visual (learn/01)
-    "whitespace": ["留白", "padding-block", "60ch", "垂直节律", "Vertical Rhythm", "Whitespace"],
-    "grid-overflow": ["12-Column Grid", "12 列", "栅格", "scrollWidth", "innerWidth", "overflow", "390×844", "390x844", "零溢出", "横向溢出"],
-    "hierarchy-scale": ["Type Scale", "字号阶梯", "clamp(32px", "2.25x", "H1", "Visual Hierarchy", "视觉层级", "行高", "line-height"],
-    "bento": ["Bento", "便当盒"],
-    "gestalt": ["Gestalt", "格式塔", "padding", "gap", "粘连", "内窄外宽", "亲密性", "内边距", "间距"],
-    "asymmetric-radius": ["Asymmetric", "非对称", "Role-Based Radius", "角色化圆角", "圆角", "60/40", "标签 4px"],
-    "color-603010": ["60-30-10", "Hue-Rotation", "色相偏移", "琥珀强调", "陶土红", "高亮强调色", "主色"],
-    "color-script": ["Color Script", "色彩情绪", "情绪节奏", "情绪脚本", "暗色", "明暗"],
-    "tonal-hairline": ["Hairline", "极细边框", "灰阶海拔", "冷炭灰", "1px rgba", "1px 细", "冷灰描边", "Tonal Elevation", "#0E0F12", "#16181D"],
-    "glass-grain": ["backdrop-filter", "玻璃", "Glassmorphism", "噪点", "颗粒", "Film Grain", "feTurbulence", "磨砂"],
-    "typography-styles": ["Precision Dark", "Swiss Style", "Editorial", "Minimalist Daylight", "Neubrutalism", "新粗野", "衬线", "tabular-nums", "等宽数字", "Inter", "Geist", "风格", "画风", "流派", "字体"],
-    "tokens-wcag-states": ["Design Tokens", "WCAG", "对比度", "4.5:1", "3.0:1", ":focus-visible", ":hover", "Loading", "Empty State", "Error", "令牌", "变量表", "--bg-base", "状态机", "完整状态"],
-    # 3d (learn/02)
-    "bevel": ["Bevel", "Chamfer", "微倒角", "倒角", "圆角边缘"],
-    "topology-normals": ["Topology", "Normals", "拓扑", "法线", "朝外", "双面"],
-    "z-fighting": ["Z-fighting", "深度缓冲", "共面", "Z-fighting 闪烁", "共面闪烁", "2mm", "polygonOffset"],
-    "real-scale": ["真实物理尺度", "1 单位", "1 unit = 1m", "米制", "Real-World Scale", "Texel Density", "纹素密度", "真实比例"],
-    "silhouette-cutaway": ["Silhouette", "Cutaway", "剪影", "剖面", "爆炸拆解", "模块化", "Modular", "层次"],
-    "pbr-roughness": ["PBR", "roughness", "粗糙度", "metalness", "金属度", "微瑕疵", "CanvasTexture", "划痕", "程序化纹理", "材质"],
-    "sss-refraction": ["SSS", "次表面散射", "Transmission", "IOR", "Fresnel", "折射", "玻璃", "透光"],
-    "custom-shader": ["Shader", "GLSL", "WGSL", "TSL", "着色器", "NodeMaterial", "ShaderMaterial"],
-    "ibl-three-point": ["RoomEnvironment", "IBL", "HDRI", "三点光", "三点布光", "环境光", "PMREMGenerator", "Key/Fill/Rim"],
-    "shadow-aces": ["PCFShadowMap", "PCFSoftShadowMap", "ACES", "AgX", "toneMapping", "shadow.bias", "接触阴影", "色调映射", "过曝"],
-    "baking-post-budget": ["EffectComposer", "RenderPipeline", "SSAO", "后处理", "烘焙", "Light Baking", "Bloom", "Tier 1", "Tier 2", "分档"],
-    # motion (learn/03)
-    "easing-spring": ["cubic-bezier", "Easing", "缓动", "Spring", "弹簧", "阻尼", "禁用 linear", "匀速", "0.22, 1, 0.36, 1"],
-    "stagger-micro": ["Stagger", "交错", "微交互", "Micro-interaction", "40~60ms", "按压", "弹入"],
-    "zero-cls": ["Zero CLS", "CLS = 0", "CLS", "transform", "opacity", "ResizeObserver", "GPU 合成", "布局偏移", "重排"],
-    "character-motion": ["Anticipation", "Follow-through", "预备动作", "跟随重叠", "IK", "FK", "惯性", "蓄力", "角色动画"],
-    "camera-staging": ["Staging", "Orbit", "Dolly", "DoF", "Rack Focus", "运镜", "机位", "景深", "推拉", "环绕", "焦点"],
-    "fx-sim": ["粒子", "Particle", "风场", "布料", "Cloth", "雨雪", "微尘", "涟漪", "Noise"],
-    "audio-lifecycle": ["AudioContext", "Web Audio", "Foley", "Room Tone", "Ducking", "静音", "pointerdown", "底噪", "拟音", "音频", "配乐", "音效"],
-    # perf (learn/04)
-    "state-feedback": ["State Machine", "状态机", "即时反馈", "100ms", "Affordance", "Loading", "Empty State", "Error", "状态", "防狂点"],
-    "mobile-a11y": ["44×44", "44x44", "44px", "a11y", "无障碍", "prefers-reduced-motion", "减弱动态", "keyboard", "键盘", "触控", "热区", "Tab", "aria-"],
-    "fps-drawcalls": ["16.7ms", "Draw Calls", "DrawCall", "InstancedMesh", "LOD", "60 FPS", "60FPS", "实例化", "合批", "帧率", "帧预算"],
-    "svg-canvas-preloader": ["autoReset", "renderer.info", "Preloader", "预加载", "SVG", "Canvas 2D", "剖析", "compile"],
-    "delivery-cors": ["file://", "CORS", "importmap", "isSecureContext", "Draco", "KTX2", "wasm", "basis", "单文件", "离线", "本地服务", "Vite", "WebGPU"],
-    # web (learn/05)
-    "web-spine": ["Spine", "核心主张", "唯一核心"],
-    "web-hero-cta": ["Hero", "CTA", "首屏", "100vh", "行动号召"],
-    "web-pacing-proof": ["Proof Chain", "Section Pacing", "证据链", "叙事分段", "叙事顺序"],
-    "web-literal-copy": ["Literal Copy", "Lorem ipsum", "99.9%", "假数据", "实值", "业务文案"],
-    "web-scrollytelling": ["Scrollytelling", "Lenis", "ScrollTrigger", "lagSmoothing", "gsap.ticker", "滚动叙事"],
-    "web-parallax": ["Parallax", "视差", "translate3d"],
-    "web-dom-canvas": ["DOM + Canvas", "DOM/Canvas", "语义化 HTML", "WebGL 纹理", "混合架构"],
-    "web-spotlight-magnetic": ["Cursor Spotlight", "Magnetic Button", "聚光灯", "磁吸", "原生鼠标", "光标"],
-    "web-scope-lock": ["Scope Lock", "范围冻结", "Stage 1 Gate", "5 行", "逐段精修", "5 阶段"],
-    # world (learn/06)
-    "world-terrain": ["FBM", "Simplex", "高度图", "地形", "terrain", "heightmap", "山脉", "坡度", "散播"],
-    "world-fmb-leading": ["前中远景", "F/M/B", "Leading Lines", "视线引导", "框景", "构图"],
-    "world-set-dressing": ["Environmental Storytelling", "Set Dressing", "环境叙事", "布景", "磨损", "青苔", "细节"],
-    "world-sky-fog": ["SkyMesh", "FogExp2", "大气散射", "指数雾", "天色", "天空", "地平线"],
-    "world-water": ["WaterMesh", "水体", "涟漪", "波纹", "倒影", "water"],
-    "world-stylized": ["Stylized", "Toon", "Ink-wash", "Low-Poly", "水墨", "卡通", "低多边形", "风格化"],
-    "world-cruise-audio": ["巡航", "漫游", "Cruise", "Free Roam", "WASD", "声景", "环境风", "环境音"],
-    # film (learn/07)
-    "film-arc-shotlist": ["Narrative Arc", "Beat Sheet", "Shot List", "分镜表", "叙事弧", "节拍表", "逐镜"],
-    "film-animatic": ["Animatic", "Previs", "动态分镜", "预演", "低采样"],
-    "film-shot-progression": ["Establishing", "Close-up", "景别", "远景", "中景", "特写"],
-    "film-match-jlcut": ["Match Cut", "J-cut", "L-cut", "Cross Dissolve", "匹配剪辑", "叠化", "切镜"],
-    "film-aspect-ratio": ["2.39:1", "16:9", "画幅", "宽银幕", "Aspect Ratio", "安全区"],
-    "film-agx-aces": ["AgX", "ACES", "色彩管理", "滚降", "高光滚降", "高光不惨白"],
-    "film-grading-lut": ["LUT", "Grading", "调色", "胶片"],
-    "film-compositing": ["Compositing", "Render Passes", "Z Depth", "Mist", "分层合成", "通道", "EXR"],
-    "film-mg-beatsync": ["Remotion", "Manim", "Motion Graphics", "Beat Sync", "卡点", "鼓点", "动态图形"],
-    "film-render-spec": ["H.264", "yuv420p", "MP4", "抽帧", "输出帧率", "24fps", "60fps", "Render Spec", "交付规格"],
-    # deck (learn/08)
-    "deck-spine-talktrack": ["Talk Track", "讲稿", "备注栏", "备注抽屉", "N 键", "Spine"],
-    "deck-one-idea": ["One Idea", "Action Title", "一页一核心", "结论标题", "45 字", "Bullet"],
-    "deck-master-beat": ["Master Layout", "Page Beat", "母版", "翻页节拍", "标题锚点"],
-    "deck-progressive": ["Progressive Disclosure", "渐进式披露", "分步高亮", "逐步展开"],
-    "deck-metrics-dataviz": ["Hero Metrics", "DataViz", "大号指标", "图表降噪", "数据焦点"],
-    "deck-magic-move": ["Magic Move", "Spatial Morph", "神奇移动", "空间变形", "共用元素"],
-    "deck-exploded-view": ["Exploded View", "Callouts", "爆炸拆解", "悬浮标注", "标签投影"],
-    "deck-explorable": ["Explorable", "Simulation", "参数滑块", "滑块", "交互式原理"],
-    "deck-presenter-controls": ["Presenter", "演讲者", "快捷键", ".pptx", "方向键", "全屏"],
-    # game (learn/09)
-    "game-core-loop": ["Core Loop", "核心循环", "一键重开", "Instant Restart", "重开", "胜负", "闭环"],
-    "game-grayboxing": ["Grayboxing", "灰盒", "原型测试", "关卡几何"],
-    "game-difficulty": ["Difficulty Curve", "难度曲线", "数值平衡", "前 20 秒", "波浪"],
-    "game-feel": ["Game Feel", "Juice", "Hitstop", "Screen Shake", "打击感", "顿帧", "震屏", "FOV", "火花"],
-    "game-controller-deadzone": ["Banking", "Deadzone", "死区", "侧倾", "压弯", "控制器"],
-    "game-coyote-buffering": ["Coyote Time", "Input Buffering", "土狼时间", "输入缓冲", "100ms", "120ms", "宽限", "提前按"],
-    "game-timestep": ["deltaTime", "Fixed Timestep", "1/60s", "Math.min", "0.05", "钳位", "固定物理步长", "累加器", "60Hz", "144Hz"],
-    "game-collider-ccd": ["Collider", "Hitbox", "Rapier", "CCD", "碰撞体", "连续碰撞", "穿模", "穿透"],
-    "game-iframes": ["i-frames", "Invincibility", "无敌帧", "0.8s", "无敌闪烁", "扣血"],
-    "game-navmesh-steering": ["NavMesh", "Steering", "导航网格", "寻路", "避障", "追人"],
-    "game-hud-diegetic": ["HUD", "Diegetic UI", "抬头显示", "内嵌界面", "仪表", "四角"],
-    # qa
-    "qa-state-feedback": ["Smoke Test", "冒烟测试", "Regression", "回归", "QA Self-Check", "自查", "Console 0", "报错", "Device Matrix", "验收"],
-    # 22 new gap terms (learn/02..09 & qa)
-    "light-reflection-probes": ["Light Probes", "Reflection Probes", "光照探针", "反射探针"],
-    "hybrid-bounce-gi": ["Hybrid 1-Bounce GI", "1-Bounce GI", "单次弹射", "动静混合", "RSM", "VPL"],
-    "auto-exposure-hdr": ["Auto-Exposure", "Eye Adaptation", "WebGPU HDR", "自动曝光", "锁定曝光"],
-    "delit-weathering": ["Delit Albedo", "去高光", "程序化磨损", "Weathering Mask"],
-    "raymarching-sdf": ["Raymarching", "Signed Distance Fields", "SDF", "光线步进", "有向距离场"],
-    "portal-hierarchical-culling": ["Portal Culling", "PVS", "Hierarchical Distance Culling", "门户裁剪", "层级距离剔除"],
-    "world-gobo-caustics-cad": ["Gobo", "Caustics", "Parametric CAD", "CSG", "Manifold Mesh", "焦散", "彩窗投影"],
-    "bodycam-optics": ["Body-Cam", "Helmet-Cam", "Head-Bob", "位移耦合步幅", "胸挂镜", "桶形畸变"],
-    "acoustic-portal": ["Acoustic Portal", "Room-to-Room Reverb", "Dynamic Resolution", "声学门洞", "跨房混响", "动态分辨率"],
-    "game-viewmodel-layer": ["Viewmodel Layer", "clearDepth", "VIEW_LAYER", "独立视图层", "深度清空"],
-    "game-time-dilation": ["Time Dilation", "Multi-Timescale", "worldDt", "playerDt", "分层时间尺度", "子弹时间"],
-    "game-bvh-capsule": ["three-mesh-bvh", "Mesh BVH", "Capsule Sweep", "moveCapsule", "BVH", "胶囊体扫掠"],
-    "film-native-av-multicam": ["Native Audio-Video", "Multicam Melody Cut", "Multicam", "原生音视频", "多机位旋律剪辑"],
-    "film-baked-performance": ["Single Baked Performance Track", "Single Baked Performance", "单一表演曲线", "帧锁定声画同步"],
-    "film-offline-capture": ["Offline Deterministic Frame-Stepping Capture", "Offline Frame-Stepping", "离线逐帧捕获", "确定性逐帧捕获"],
-    "film-temporal-watchdog": ["Temporal Denoising", "Chunked Render Watchdog", "路径时序降噪", "黑帧看门狗", "看门狗"],
-    "film-word-alignment-hyperframes": ["Word-Level Forced Alignment", "HyperFrames", "Night Readability Floor", "逐词时间戳", "暗场手机可读底线", "暗场可读底线"],
-    "web-native-scroll-vt": ["View Transitions", "startViewTransition", "animation-timeline", "Scroll-Driven", "滚动驱动动画"],
-    "deck-cinema-branching": ["Auto-Play Cinema Mode", "Auto-Play Cinema", "Interactive Takeover", "Branching State", "影院自动放映", "分支状态机"],
-    "deck-spatial-metaphor-scrubber": ["Scale-Escalation Spatial Metaphor", "Split-World Scrubber", "Stage-Cue", "@media print", "跨尺度物理隐喻", "双世界对比幕帘"],
-    "qa-agent-contract-stubs": ["TEAM.md", "Interface Contract", "?stub=", "Module Stubs", "接口契约", "替身桩"],
-    "qa-shot-harness-ref-anchor": ["shot.mjs", "Threshold Pixel-Diff", "Reference Anchoring", "Deterministic Shot Harness", "参考图锚定", "六视图", "确定性拍图"],
-}
+def _parse_domain_pair_map(raw: Any, key: str, path: Path) -> dict[str, tuple[str, str]]:
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(f"{path}: '{key}' must be a non-empty object mapping prefix -> [id, label]")
+    out: dict[str, tuple[str, str]] = {}
+    for k, v in raw.items():
+        if (
+            not isinstance(k, str)
+            or not k
+            or not isinstance(v, list)
+            or len(v) != 2
+            or not all(isinstance(x, str) and x.strip() for x in v)
+        ):
+            raise ValueError(f"{path}: invalid entry '{k}' in '{key}' (expected [id, label] strings)")
+        out[k] = (v[0], v[1])
+    return out
+
+
+def _parse_domain_order(raw: Any, key: str, path: Path) -> list[tuple[str, str]]:
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{path}: '{key}' must be a non-empty list of [id, label] pairs")
+    out: list[tuple[str, str]] = []
+    for i, item in enumerate(raw):
+        if not isinstance(item, list) or len(item) != 2 or not all(isinstance(x, str) and x.strip() for x in item):
+            raise ValueError(f"{path}: invalid item at '{key}[{i}]' (expected [id, label] strings)")
+        out.append((item[0], item[1]))
+    return out
+
+
+def load_domains_config(
+    path: Path = DOMAINS_CONFIG_PATH,
+) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]], list[tuple[str, str]]]:
+    data = _load_json_object(path)
+    return (
+        _parse_domain_pair_map(data.get("domainSectionMap"), "domainSectionMap", path),
+        _parse_domain_pair_map(data.get("warzoneDomainMap"), "warzoneDomainMap", path),
+        _parse_domain_order(data.get("domainOrder"), "domainOrder", path),
+    )
+
+
+def load_term_aliases_config(path: Path = TERM_ALIASES_CONFIG_PATH) -> dict[str, list[str]]:
+    data = _load_json_object(path)
+    if not data:
+        raise ValueError(f"{path}: term aliases object must not be empty")
+    out: dict[str, list[str]] = {}
+    for term_id, aliases in data.items():
+        if (
+            not isinstance(term_id, str)
+            or not term_id.strip()
+            or not isinstance(aliases, list)
+            or not all(isinstance(a, str) and a for a in aliases)
+        ):
+            raise ValueError(f"{path}: invalid alias list for term '{term_id}'")
+        out[term_id] = list(aliases)
+    return out
+
+
+DOMAIN_SECTION_MAP, WARZONE_DOMAIN_MAP, DOMAIN_ORDER = load_domains_config()
+TERM_ALIASES = load_term_aliases_config()
+
+
+def strip_frontmatter(text: str) -> str:
+    """Strip optional leading UTF-8 BOM and YAML frontmatter block."""
+    return sync_picker.strip_frontmatter(text)
 
 
 def normalize_lf(text: str) -> str:
@@ -215,7 +151,7 @@ def extract_term_links(markdown: str, anchor_to_id: dict[str, str], self_id: str
 
 
 def parse_glossary(glossary_path: Path) -> list[dict[str, Any]]:
-    text = normalize_lf(glossary_path.read_text(encoding="utf-8"))
+    text = normalize_lf(strip_frontmatter(glossary_path.read_text(encoding="utf-8")))
     current_domain: tuple[str, str] | None = None
     used_ids: set[str] = set()
     entries: list[dict[str, Any]] = []
@@ -303,7 +239,7 @@ def extract_details(chunk: str) -> tuple[dict[str, str] | None, str]:
 
 
 def parse_learn_01_04(path: Path, rel_file: str) -> dict[str, dict[str, Any]]:
-    text = normalize_lf(path.read_text(encoding="utf-8"))
+    text = normalize_lf(strip_frontmatter(path.read_text(encoding="utf-8")))
     sections: dict[str, dict[str, Any]] = {}
     parts = re.split(r"(?=### <a id=\"[^\"]+\"></a>)", text)
     for part in parts[1:]:
@@ -365,7 +301,7 @@ def parse_learn_01_04(path: Path, rel_file: str) -> dict[str, dict[str, Any]]:
 
 
 def parse_learn_05_09(path: Path, rel_file: str) -> dict[str, dict[str, Any]]:
-    text = normalize_lf(path.read_text(encoding="utf-8"))
+    text = normalize_lf(strip_frontmatter(path.read_text(encoding="utf-8")))
     sections: dict[str, dict[str, Any]] = {}
     parts = re.split(r'(?=<a id="[^"]+"></a>\s*\n### )', text)
     for part in parts[1:]:
@@ -442,7 +378,7 @@ def parse_references(ref_dir: Path, root: Path = ROOT) -> dict[str, dict[str, st
     refs: dict[str, dict[str, str]] = {}
     for p in sorted(ref_dir.glob("*.md")):
         rel_file = p.relative_to(root).as_posix()
-        text = normalize_lf(p.read_text(encoding="utf-8"))
+        text = normalize_lf(strip_frontmatter(p.read_text(encoding="utf-8")))
         matches = list(re.finditer(r'<a id="(ref-[^"]+)"></a>', text))
         for i, m in enumerate(matches):
             anchor = m.group(1).strip()
@@ -464,7 +400,7 @@ def parse_references(ref_dir: Path, root: Path = ROOT) -> dict[str, dict[str, st
 
 
 def parse_guide_section2_links(guide_path: Path) -> set[str]:
-    text = normalize_lf(guide_path.read_text(encoding="utf-8"))
+    text = normalize_lf(strip_frontmatter(guide_path.read_text(encoding="utf-8")))
     m2 = re.search(r"## 2\. .*?(?=\n## |\Z)", text, re.S)
     if not m2:
         return set()
@@ -925,33 +861,176 @@ def validate_ir(
     return errors
 
 
+def _unit_id_for_source(rel: str) -> str:
+    if rel == "GLOSSARY.md":
+        return "kb:glossary"
+    p = Path(rel)
+    prefix = p.stem.split("-", 1)[0]
+    return f"kb:{p.parent.as_posix()}:{prefix}"
+
+
+def build_unit_dependency_map(
+    ir: dict[str, Any],
+    source_files: list[Path],
+    root: Path = ROOT,
+) -> dict[str, Any]:
+    """Build learn-from-materials/unit-dependency-map-v1 payload for parsed KB files."""
+    terms_by_learn_file: dict[str, list[str]] = {}
+    for term in ir["terms"]:
+        terms_by_learn_file.setdefault(term["learnSource"]["file"], []).append(f"term:{term['id']}")
+
+    refs_by_file: dict[str, list[str]] = {}
+    for ref in ir["references"].values():
+        refs_by_file.setdefault(ref["file"], []).append(f"ref:{ref['anchor']}")
+
+    warzones_by_file: dict[str, dict[str, Any]] = {w["file"]: w for w in ir["warzones"]}
+    all_term_refs = sorted(f"term:{t['id']}" for t in ir["terms"])
+
+    entries: list[dict[str, Any]] = []
+    for path in source_files:
+        rel = path.relative_to(root).as_posix()
+        file_bytes = normalize_lf(path.read_text(encoding="utf-8")).encode("utf-8")
+        sha256_hex = hashlib.sha256(file_bytes).hexdigest()
+
+        if rel == "GLOSSARY.md":
+            derived = all_term_refs
+        elif rel.startswith("learn/"):
+            derived = sorted(set(terms_by_learn_file.get(rel, [])))
+        elif rel.startswith("reference/"):
+            derived = sorted(set(refs_by_file.get(rel, [])))
+        elif rel.startswith("guides/"):
+            wz = warzones_by_file.get(rel)
+            if wz is not None:
+                wz_terms: set[str] = set()
+                for row in wz["base"]:
+                    wz_terms.update(row["termIds"])
+                for group in wz["groups"]:
+                    for opt in group["options"]:
+                        wz_terms.update(opt["termIds"])
+                derived = [f"warzone:{wz['id']}", *sorted(f"term:{tid}" for tid in wz_terms)]
+            else:
+                derived = []
+        else:
+            derived = []
+
+        entries.append(
+            {
+                "sourceKey": f"{rel}#file:0",
+                "contentHash": sha256_hex,
+                "unitIds": [_unit_id_for_source(rel)],
+                "claimIds": [],
+                "derivedRefs": derived,
+            }
+        )
+
+    entries.sort(key=lambda e: e["sourceKey"])
+    return {
+        "schemaVersion": DEP_MAP_SCHEMA_VERSION,
+        "pageId": DEP_MAP_PAGE_ID,
+        "entries": entries,
+    }
+
+
+def validate_dependency_map(
+    dep_map: dict[str, Any],
+    source_files: list[Path],
+    root: Path = ROOT,
+) -> list[str]:
+    errors: list[str] = []
+    if dep_map.get("schemaVersion") != DEP_MAP_SCHEMA_VERSION:
+        errors.append(f"unit-dependency-map schemaVersion mismatch: {dep_map.get('schemaVersion')}")
+    if dep_map.get("pageId") != DEP_MAP_PAGE_ID:
+        errors.append(f"unit-dependency-map pageId mismatch: {dep_map.get('pageId')}")
+
+    entries = dep_map.get("entries")
+    if not isinstance(entries, list):
+        errors.append("unit-dependency-map entries must be a list")
+        return errors
+
+    keys = [e.get("sourceKey") for e in entries if isinstance(e, dict)]
+    if keys != sorted(keys):
+        errors.append("unit-dependency-map entries are not sorted by sourceKey")
+    if len(keys) != len(set(keys)):
+        errors.append("unit-dependency-map contains duplicate sourceKey values")
+
+    expected_keys = sorted(f"{p.relative_to(root).as_posix()}#file:0" for p in source_files)
+    if keys != expected_keys:
+        errors.append(f"unit-dependency-map sourceKey set mismatch: got {len(keys)}, expected {len(expected_keys)}")
+
+    for entry in entries:
+        sk = entry.get("sourceKey")
+        ch = entry.get("contentHash")
+        if not isinstance(ch, str) or not re.fullmatch(r"[0-9a-f]{64}", ch):
+            errors.append(f"unit-dependency-map '{sk}' has invalid SHA-256 contentHash: {ch!r}")
+        for field in ("unitIds", "claimIds", "derivedRefs"):
+            vals = entry.get(field)
+            if not isinstance(vals, list) or len(vals) != len(set(vals)):
+                errors.append(f"unit-dependency-map '{sk}' field '{field}' must be a list of unique strings")
+            elif not all(isinstance(v, str) and v for v in vals):
+                errors.append(f"unit-dependency-map '{sk}' field '{field}' contains empty/non-string value")
+        if not entry.get("unitIds"):
+            errors.append(f"unit-dependency-map '{sk}' has empty unitIds")
+
+    return errors
+
+
+def _write_if_changed(path: Path, rendered: str, label: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and normalize_lf(path.read_text(encoding="utf-8")) == rendered:
+        print(f"{label} NO-OP (unchanged): {path}")
+    else:
+        path.write_text(rendered, encoding="utf-8", newline="\n")
+        print(f"{label} WRITTEN: {path}")
+
+
 def main() -> None:
     check_only = "--check" in sys.argv[1:]
-    ir, _, raw_warzones = build_kb_ir(ROOT)
-    rendered = json.dumps(ir, ensure_ascii=False, indent=2) + "\n"
-    errors = validate_ir(ir, ROOT, raw_warzones=raw_warzones, serialized=rendered)
+    ir, source_files, raw_warzones = build_kb_ir(ROOT)
+    rendered_ir = json.dumps(ir, ensure_ascii=False, indent=2) + "\n"
+    dep_map = build_unit_dependency_map(ir, source_files, ROOT)
+    rendered_dep_map = json.dumps(dep_map, ensure_ascii=False, indent=2) + "\n"
+
+    errors = validate_ir(ir, ROOT, raw_warzones=raw_warzones, serialized=rendered_ir)
+    errors.extend(validate_dependency_map(dep_map, source_files, ROOT))
     if errors:
         for e in errors:
             print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)
 
     if check_only:
+        drift_errors: list[str] = []
         if not OUT_PATH.exists():
-            print(f"ERROR: Missing generated IR file: {OUT_PATH} (run: python studio/scripts/build_kb_ir.py)", file=sys.stderr)
+            drift_errors.append(
+                f"Missing generated IR file: {OUT_PATH} (run: python studio/scripts/build_kb_ir.py)"
+            )
+        elif normalize_lf(OUT_PATH.read_text(encoding="utf-8")) != rendered_ir:
+            drift_errors.append(
+                f"{OUT_PATH} is stale relative to source Markdown (run: python studio/scripts/build_kb_ir.py)"
+            )
+
+        if not DEP_MAP_PATH.exists():
+            drift_errors.append(
+                f"Missing generated unit dependency map: {DEP_MAP_PATH} (run: python studio/scripts/build_kb_ir.py)"
+            )
+        elif normalize_lf(DEP_MAP_PATH.read_text(encoding="utf-8")) != rendered_dep_map:
+            drift_errors.append(
+                f"{DEP_MAP_PATH} is stale relative to source Markdown (run: python studio/scripts/build_kb_ir.py)"
+            )
+
+        if drift_errors:
+            for e in drift_errors:
+                print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(1)
-        on_disk = normalize_lf(OUT_PATH.read_text(encoding="utf-8"))
-        if on_disk != rendered:
-            print(f"ERROR: {OUT_PATH} is stale relative to source Markdown (run: python studio/scripts/build_kb_ir.py)", file=sys.stderr)
-            sys.exit(1)
-        print(f"KB-IR CHECK OK: hash={ir['contentHash']} stats={ir['stats']}")
+
+        print(
+            f"KB-IR CHECK OK: hash={ir['contentHash']} stats={ir['stats']} "
+            f"depMapEntries={len(dep_map['entries'])}"
+        )
         return
 
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if OUT_PATH.exists() and normalize_lf(OUT_PATH.read_text(encoding="utf-8")) == rendered:
-        print(f"KB-IR NO-OP (unchanged): {OUT_PATH} hash={ir['contentHash']} stats={ir['stats']}")
-    else:
-        OUT_PATH.write_text(rendered, encoding="utf-8", newline="\n")
-        print(f"KB-IR WRITTEN: {OUT_PATH} hash={ir['contentHash']} stats={ir['stats']}")
+    _write_if_changed(OUT_PATH, rendered_ir, "KB-IR")
+    _write_if_changed(DEP_MAP_PATH, rendered_dep_map, "DEP-MAP")
+    print(f"SUMMARY: hash={ir['contentHash']} stats={ir['stats']} depMapEntries={len(dep_map['entries'])}")
 
 
 if __name__ == "__main__":

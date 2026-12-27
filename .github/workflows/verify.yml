@@ -43,8 +43,11 @@ jobs:
       - name: Scan for secrets
         run: python _tools/check_secrets.py
 
-      - name: Check frontmatter (warn mode)
-        run: python _tools/check_frontmatter.py --mode warn
+      - name: Check frontmatter (strict mode)
+        run: python _tools/check_frontmatter.py --mode strict
+
+      - name: Check generated _sources indexes
+        run: python _tools/gen_index.py _sources/raw _sources/claims --check
 
       - name: Check KB links
         run: python _tools/check_kb_links.py

@@ -1,3 +1,24 @@
+---
+type: index
+title: 设计系统知识库
+summary: 仓库总览、目录结构说明、离线发令卡拼装台入口与常用校验命令。
+tags: [readme, overview, directory-map, validation]
+domain: cross
+status: verified
+last_verified: 2026-12-24
+evidence: synthesis
+sources: [_sources/raw/repo-baseline-2026-12.md]
+qmd:
+  metadata:
+    type: index
+    domain: cross
+    evidence: synthesis
+    status: verified
+    tier: foundation
+    lang: zh-CN
+    collection: kb
+---
+
 # 设计系统知识库
 
 面向零基础创作者的视觉、3D 场景、影视短片、交互演示文稿与浏览器小游戏 AI 协作知识库。按“**极速起步 → 先学明白 → 点选发令 → 查硬标准**”分层组织，附带可离线双击打开的零冲突发令卡拼装台与自动化校验脚本。
