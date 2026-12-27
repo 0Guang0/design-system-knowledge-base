@@ -55,8 +55,8 @@ jobs:
       - name: Check OFS factory schema
         run: python _tools/check_ofs.py
 
-      - name: Check KB-IR parity
-        run: python studio/scripts/build_kb_ir.py --check
+      - name: Build KB-IR and check dependency map parity
+        run: python studio/scripts/build_kb_ir.py && git diff --exit-code _sources/ledgers/unit-dependency-map.json && python studio/scripts/build_kb_ir.py --check
 
       - name: Install, lint, typecheck, test, and build studio
         run: cd studio && npm ci && npm run lint:boundaries && npm run typecheck && npm run test && npx vite build

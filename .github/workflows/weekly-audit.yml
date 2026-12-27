@@ -66,10 +66,10 @@ jobs:
         continue-on-error: true
         run: python _tools/vault_health_check.py --dir .
 
-      - name: Check KB-IR parity
+      - name: Build KB-IR and check dependency map parity
         id: build_kb_ir
         continue-on-error: true
-        run: python studio/scripts/build_kb_ir.py --check
+        run: python studio/scripts/build_kb_ir.py && git diff --exit-code _sources/ledgers/unit-dependency-map.json && python studio/scripts/build_kb_ir.py --check
 
       - name: Report audit results to [weekly-audit] issue
         id: report
