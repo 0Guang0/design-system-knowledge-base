@@ -4,16 +4,22 @@ title: 全库术语中英对照词典（GLOSSARY）
 summary: 收录全库中英规范术语、大白话解释及 Learn 详解老家与 Reference 硬指标跳转索引。
 tags: [glossary, terminology, bilingual, anchor-index]
 domain: cross
-status: verified
-last_verified: 2026-12-24
+status: external-inference
 evidence: synthesis
-sources: [_sources/raw/repo-baseline-2026-12.md, _sources/claims/opus56-astra63-2026-12.md]
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-29T00:00:00Z"
+sources:
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
+  - id: opus56-astra63-2026-12
+    resource: /_sources/claims/opus56-astra63-2026-12.md
 qmd:
   metadata:
     type: glossary
     domain: cross
     evidence: synthesis
-    status: verified
+    status: external-inference
     tier: reference
     lang: zh-CN
     collection: kb

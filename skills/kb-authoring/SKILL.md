@@ -11,9 +11,11 @@ description: 编写或修改设计系统权威知识库（learn/、guides/、ref
 
 所有 `00-从这里开始.md`、`README.md`、`GLOSSARY.md`、`REDIRECTS.md`、`learn/*.md`、`guides/*.md`、`reference/*.md` 必须包含以下必填字段（参见 `_meta/schema.md` 与 `_tools/check_frontmatter.py`）：
 
-- `type`、`title`、`summary`、`tags`、`domain`、`status`、`last_verified`、`evidence`、`sources`、`qmd.metadata`
+- `type`、`title`、`summary`（或 OKF 别名 `description`）、`tags`、`domain`、`status`、`evidence`、`generated`（`{ by, at }`）、`sources`（OKF v0.3 `{ id, resource }`）、`qmd.metadata`
+- 仅独立核验完成的文档可填写 `verified: [{ by, at }]`（须满足 `at >= generated.at`）；引用 `not-checked` / `external-inference` / `needs-human` 主张的文档不得整篇标为 `status: verified`。
+- 易过期技术规范与断言填写 `stale_after`（RFC 3339 UTC）。
 - Frontmatter 闭合 `---` 后的第一行非空正文必须是一级标题 `# `。
-- 证据状态只使用 4 个枚举：`verified`、`external-inference`、`not-checked`、`needs-human`。
+- 证据状态只使用 4 个枚举：`verified`、`external-inference`、`not-checked`、`needs-human`；`evidence` 字段支持 `empirical`、`external-inference`、`rule`、`synthesis`、`material`、`mixed`。
 
 ## 2. 双模板落盘规则
 

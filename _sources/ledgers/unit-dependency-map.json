@@ -4,7 +4,7 @@
   "entries": [
     {
       "sourceKey": "GLOSSARY.md#file:0",
-      "contentHash": "3a4f3a79ebf2163ef3261cd4ca7e5f26c347d499aaf60eba137ff19817be68fa",
+      "contentHash": "caf8707a12827f18233ab1c4ecd14599c4a63266ac9b045a975cfb76d47c956a",
       "unitIds": [
         "kb:glossary"
       ],
@@ -118,7 +118,7 @@
     },
     {
       "sourceKey": "guides/01-制作高阶交互网页.md#file:0",
-      "contentHash": "a1d57763ce8462dadc2c8ff525f85e40883df7025d7aead37c2b72b8ef8f35b9",
+      "contentHash": "f0c3b5fd34877acc3c3103cffd11b5408877d22a0d712af83d2409a1eb164136",
       "unitIds": [
         "kb:guides:01"
       ],
@@ -171,7 +171,7 @@
     },
     {
       "sourceKey": "guides/02-构建可漫游3D三维场景.md#file:0",
-      "contentHash": "c2ba8785ad958dd51baf2bc5b11f5be75513143588e861184c551209af6968dc",
+      "contentHash": "8b4353e2616e2a8d62953c19ecb1438e4874ccdc96bd733b1de2dac9c4e9285b",
       "unitIds": [
         "kb:guides:02"
       ],
@@ -224,7 +224,7 @@
     },
     {
       "sourceKey": "guides/03-制作影视级大片与动态短片.md#file:0",
-      "contentHash": "947e3556352e49a65d5cef095848734442fd808dbeb36689169d205fa4e5fc29",
+      "contentHash": "7a6fe4d4d766c84b8ffab4512ba3d68fa0aa233709e278e8b8d0de6d45b7902e",
       "unitIds": [
         "kb:guides:03"
       ],
@@ -268,7 +268,7 @@
     },
     {
       "sourceKey": "guides/04-制作交互演示文稿与科普.md#file:0",
-      "contentHash": "6d27d616a669ed143b26c09b5bc38cd251e44594db5726863040f988a896ac7b",
+      "contentHash": "25e04d3b568422813ff92eaeb15712070476d9fec5cc98d28efaf0af04fe32c3",
       "unitIds": [
         "kb:guides:04"
       ],
@@ -314,7 +314,7 @@
     },
     {
       "sourceKey": "guides/05-开发浏览器可玩小游戏.md#file:0",
-      "contentHash": "3a5d20784c27d1f83cca78b69bdbb7374daa47f4f620f5826a446eb45f3f66d8",
+      "contentHash": "e9ca5a5df895b88f2e3537a65c08c9079e2deb2e1c32fdd8c4ea6714de27349f",
       "unitIds": [
         "kb:guides:05"
       ],
@@ -367,7 +367,7 @@
     },
     {
       "sourceKey": "learn/01-视觉排版与色彩秩序.md#file:0",
-      "contentHash": "7caeace82a92e4d0abe4a84328a7b30464c48d417ba7bebfa5ccefddc6a916fb",
+      "contentHash": "a6357a6521ca15c1de0e8da2aa5e5699fabad89240bf5e44814d0b2ad7051e8b",
       "unitIds": [
         "kb:learn:01"
       ],
@@ -389,7 +389,7 @@
     },
     {
       "sourceKey": "learn/02-三维物体与光影质感.md#file:0",
-      "contentHash": "dd93bd8b59b3929faa35714fa856ae9633cb3051620f08937c4421c9218a0279",
+      "contentHash": "594b500780144c9a11778fecaaf414dd373b512c0edad62044730c02a644e4dd",
       "unitIds": [
         "kb:learn:02"
       ],
@@ -415,7 +415,7 @@
     },
     {
       "sourceKey": "learn/03-动态节奏与视听物理.md#file:0",
-      "contentHash": "c4270c71c0d315b2e8a6978fe4feb62d0c0636df42b2772a181383b7d018ada8",
+      "contentHash": "4b0fba91de01b431ed2046ffb2a90cb867baa9c71062e96a4e7f19c25db99c0f",
       "unitIds": [
         "kb:learn:03"
       ],
@@ -434,7 +434,7 @@
     },
     {
       "sourceKey": "learn/04-浏览器实时运行与性能原理.md#file:0",
-      "contentHash": "f28a8e50f20005c38c61b2626bffc4331beac17fbfed5ff1e053ce6e32670f7e",
+      "contentHash": "9d5a6d067c7a118030dc6463e00db844511e6442c66ac223f96c363d4cdf1262",
       "unitIds": [
         "kb:learn:04"
       ],
@@ -453,7 +453,7 @@
     },
     {
       "sourceKey": "learn/05-网页专属概念详解.md#file:0",
-      "contentHash": "3c6256739735b5b9587019e17b0bb1cc8f78dae99cf9c1c775103f8c27fa3e32",
+      "contentHash": "976e6b3c99560bc9ec0b1b6c1d56a6029dc4ac2fb86e18054db34e45fb2fe35a",
       "unitIds": [
         "kb:learn:05"
       ],
@@ -473,7 +473,7 @@
     },
     {
       "sourceKey": "learn/06-三维场景专属概念详解.md#file:0",
-      "contentHash": "e32ae3ba821390eb0288432d92f06e7c5d4b92ed714400eaf63b59fe1e1b7b63",
+      "contentHash": "351ba7dab05871cd8633559786acdc60abca2eb886c8e365644d12899488f62e",
       "unitIds": [
         "kb:learn:06"
       ],
@@ -491,7 +491,7 @@
     },
     {
       "sourceKey": "learn/07-影视短片专属概念详解.md#file:0",
-      "contentHash": "693ddfe08b0de0e0c11a56f82f61a1a6e2dafa51e1c5e1179708d1e3e48e000b",
+      "contentHash": "43bba3a222ecaef4a53413ba3b388bc459801eb82f561d55c64a5aa23db27d49",
       "unitIds": [
         "kb:learn:07"
       ],
@@ -516,7 +516,7 @@
     },
     {
       "sourceKey": "learn/08-演示文稿专属概念详解.md#file:0",
-      "contentHash": "4c94232100d15bc9f3a4eed9f405f5a317ca699baed64206332ba8cedc6eb553",
+      "contentHash": "6a680a1d2e31050c4a8027e389bd6d73f1523da10e2e081bf4adb2f580b558a5",
       "unitIds": [
         "kb:learn:08"
       ],
@@ -537,7 +537,7 @@
     },
     {
       "sourceKey": "learn/09-游戏专属概念详解.md#file:0",
-      "contentHash": "ea8add768b9d61a96297e26ac055741efedfc58d3fbbcdab4ae1361e6136762d",
+      "contentHash": "0d1c3ce741eabb66c594acfa4377959c584a58812dabf5911034f66880f8d5ba",
       "unitIds": [
         "kb:learn:09"
       ],
@@ -561,7 +561,7 @@
     },
     {
       "sourceKey": "reference/01-视觉布局与无障碍硬指标.md#file:0",
-      "contentHash": "9ca73ff89ce7d15aa1c3b4465d0fe8615f2883cbdcb25dfaa18dc1027d4d758a",
+      "contentHash": "078f07d156cc6ed54860ee2f89b2db42a5cebfc1d4225850ede777b8d0edea5c",
       "unitIds": [
         "kb:reference:01"
       ],
@@ -575,7 +575,7 @@
     },
     {
       "sourceKey": "reference/02-Three.js实时3D与性能规范.md#file:0",
-      "contentHash": "39599b5f1dd00c2a9e1b69839f855e10cc1f6305b64ea0c96865b893329fcff7",
+      "contentHash": "010caed7860f9e8ce452a460fb22983704d8f3b66baeb9e44d1e178feafd2c95",
       "unitIds": [
         "kb:reference:02"
       ],
@@ -591,7 +591,7 @@
     },
     {
       "sourceKey": "reference/03-Prompt组装公式与十大红线.md#file:0",
-      "contentHash": "8922fea95947f00641b04b0cd14ead9ebae5b3a4422d7f8980c1b7cd692d4593",
+      "contentHash": "9f5a53e36276ae5fab8448902b37d0f63003e3657e3f2de2454a64ad80e18268",
       "unitIds": [
         "kb:reference:03"
       ],

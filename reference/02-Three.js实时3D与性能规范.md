@@ -4,16 +4,25 @@ title: Reference 02 · Three.js 实时 3D 与性能规范
 summary: 基于 three@0.187.0 源码核实与 Chromium 153 实测的 3D API 边界、渲染预算、双引擎隔离与交付规范。
 tags: [reference, threejs, webgl2, webgpu, performance-budget]
 domain: 3d
-status: verified
-last_verified: 2026-12-24
+status: external-inference
 evidence: mixed
-sources: [_sources/raw/repo-baseline-2026-12.md, _sources/claims/opus56-astra63-2026-12.md, _sources/claims/three-r188-compat-note.md]
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-29T00:00:00Z"
+stale_after: "2027-03-28T00:00:00Z"
+sources:
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
+  - id: opus56-astra63-2026-12
+    resource: /_sources/claims/opus56-astra63-2026-12.md
+  - id: three-r188-compat-note
+    resource: /_sources/claims/three-r188-compat-note.md
 qmd:
   metadata:
     type: reference
     domain: 3d
     evidence: mixed
-    status: verified
+    status: external-inference
     tier: reference
     lang: zh-CN
     collection: kb

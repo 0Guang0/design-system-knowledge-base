@@ -5,10 +5,13 @@ summary: 一句话说明这个概念解决什么问题、怎么用。
 tags: [kebab-case-tag]
 domain: visual
 status: draft
-last_verified: 2026-12-28
 evidence: empirical
+generated:
+  by: "agent:kb-author"
+  at: "2026-12-29T00:00:00Z"
 sources:
-  - key: example-source
+  - id: example-source
+    resource: /_sources/raw/repo-baseline-2026-12.md
     locator: section-1
 qmd:
   metadata:

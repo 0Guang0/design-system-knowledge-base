@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "learn-from-materials/methods-v1",
+  "schemaVersion": "design-system/methods-v2",
   "libraryId": "design-system-core-methods",
-  "title": "设计系统核心可复用方法库（methods-v1 起步集）",
+  "title": "设计系统核心可复用方法库（methods-v2 起步集）",
   "language": "zh-CN",
   "status": "extracted",
   "note": "从本仓库既有权威规范 reference/03（五阶段执行流水线）与 guides/00（三种交付模式极速起步）直接提炼，不含外部未核验指标。",
@@ -71,11 +71,9 @@
       "source": "reference/03-Prompt组装公式与十大红线.md · §1.3 五阶段执行流水线",
       "sources": [
         {
+          "id": "reference-03-formula",
+          "resource": "/reference/03-Prompt组装公式与十大红线.md",
           "locator": "reference/03-Prompt组装公式与十大红线.md · §1.3",
-          "sourceIds": [
-            "repo-baseline-2026-12",
-            "reference/03-Prompt组装公式与十大红线.md"
-          ],
           "quote": "阶段 1 · 定义与范围冻结（Define & Scope Lock）：确定全篇唯一 Spine、Proof Chain、Color Script 与 Scope Lock，编码前先输出 <= 5 行结构与令牌规划。"
         }
       ],
@@ -127,11 +125,9 @@
       "source": "guides/00-三种交付模式极速起步.md · 模式 A/B/C",
       "sources": [
         {
+          "id": "guides-00-modes",
+          "resource": "/guides/00-三种交付模式极速起步.md",
           "locator": "guides/00-三种交付模式极速起步.md · 模式 A/B/C",
-          "sourceIds": [
-            "repo-baseline-2026-12",
-            "guides/00-三种交付模式极速起步.md"
-          ],
           "quote": "不要在这里塞的东西：相对路径 <script type=\"importmap\">、外部 .glb/.drc/.ktx2/.wasm、WebGPURenderer"
         }
       ],

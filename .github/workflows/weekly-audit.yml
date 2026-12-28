@@ -19,10 +19,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -49,7 +49,7 @@ jobs:
       - name: Check generated _sources indexes
         id: gen_index
         continue-on-error: true
-        run: python _tools/gen_index.py _sources/raw _sources/claims --check
+        run: python _tools/gen_index.py _sources/raw _sources/claims _sources/computations --check
 
       - name: Check KB links
         id: check_kb_links
@@ -73,7 +73,7 @@ jobs:
 
       - name: Report audit results to [weekly-audit] issue
         id: report
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           OUTCOME_CHECK_DOCS: ${{ steps.check_docs.outcome }}
           OUTCOME_SYNC_PICKER: ${{ steps.sync_picker.outcome }}
@@ -110,7 +110,7 @@ jobs:
               },
               {
                 name: 'Generated _sources indexes',
-                cmd: 'python _tools/gen_index.py _sources/raw _sources/claims --check',
+                cmd: 'python _tools/gen_index.py _sources/raw _sources/claims _sources/computations --check',
                 outcome: process.env.OUTCOME_GEN_INDEX,
               },
               {

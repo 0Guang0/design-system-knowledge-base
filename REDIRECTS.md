@@ -5,9 +5,16 @@ summary: 记录 V1 与 V2 历史文档迁移后的旧路径、旧锚点与现行
 tags: [redirects, migration, anchors, archive-map]
 domain: cross
 status: verified
-last_verified: 2026-12-24
 evidence: rule
-sources: [_sources/raw/repo-baseline-2026-12.md]
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-24T00:00:00Z"
+verified:
+  - by: "repo:baseline-2026-12"
+    at: "2026-12-24T00:00:00Z"
+sources:
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
 qmd:
   metadata:
     type: redirect

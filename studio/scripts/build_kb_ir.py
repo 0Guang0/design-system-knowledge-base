@@ -35,8 +35,48 @@ DEP_MAP_PAGE_ID = "design-system-kb"
 SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+TOOLS_DIR = ROOT / "_tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
 
 import sync_picker  # noqa: E402
+from check_frontmatter import parse_frontmatter, split_frontmatter  # noqa: E402
+
+
+def _extract_doc_meta(source_files: list[Path], root: Path) -> dict[str, dict[str, Any]]:
+    doc_meta: dict[str, dict[str, Any]] = {}
+    for path in sorted(source_files, key=lambda p: p.relative_to(root).as_posix()):
+        rel = path.relative_to(root).as_posix()
+        fm_raw, _ = split_frontmatter(path.read_text(encoding="utf-8-sig"))
+        if fm_raw is None:
+            raise ValueError(f"Missing YAML frontmatter in SSOT file: {rel}")
+        fm = parse_frontmatter(fm_raw)
+        sources_out: list[dict[str, str]] = []
+        for s in fm.get("sources") or []:
+            if not isinstance(s, dict) or not s.get("id") or not s.get("resource"):
+                raise ValueError(f"{rel}: sources entries must be OKF v0.3 {{id, resource}} mappings")
+            item = {"id": str(s["id"]), "resource": str(s["resource"])}
+            if s.get("locator"):
+                item["locator"] = str(s["locator"])
+            sources_out.append(item)
+        gen = fm.get("generated")
+        if not isinstance(gen, dict) or not gen.get("by") or not gen.get("at"):
+            raise ValueError(f"{rel}: missing generated {{by, at}}")
+        entry: dict[str, Any] = {
+            "status": str(fm["status"]),
+            "evidence": str(fm["evidence"]),
+            "sources": sources_out,
+            "generated": {"by": str(gen["by"]), "at": str(gen["at"])},
+        }
+        ver = fm.get("verified")
+        if isinstance(ver, list) and ver:
+            entry["verified"] = [{"by": str(v["by"]), "at": str(v["at"])} for v in ver if isinstance(v, dict)]
+        if isinstance(fm.get("stale_after"), str) and fm["stale_after"]:
+            entry["staleAfter"] = fm["stale_after"]
+        if isinstance(fm.get("superseded_by"), str) and fm["superseded_by"]:
+            entry["supersededBy"] = fm["superseded_by"]
+        doc_meta[rel] = entry
+    return doc_meta
 
 
 def _load_json_object(path: Path) -> dict[str, Any]:
@@ -669,6 +709,7 @@ def build_kb_ir(root: Path = ROOT) -> tuple[dict[str, Any], list[Path], list[dic
         "contentHash": compute_content_hash(source_files, root),
         "stats": stats,
         "domains": domains,
+        "docMeta": _extract_doc_meta(source_files, root),
         "references": references,
         "terms": terms,
         "warzones": warzones_full,
@@ -688,6 +729,20 @@ def validate_ir(
 
     if len(terms) < 82:
         errors.append(f"Expected >= 82 terms, got {len(terms)}")
+
+    doc_meta = ir.get("docMeta")
+    if not isinstance(doc_meta, dict) or not doc_meta:
+        errors.append("docMeta must be a non-empty object")
+    else:
+        for t in terms:
+            if t["learnSource"]["file"] not in doc_meta:
+                errors.append(f"docMeta missing learnSource file '{t['learnSource']['file']}'")
+        for r in refs.values():
+            if r["file"] not in doc_meta:
+                errors.append(f"docMeta missing reference file '{r['file']}'")
+        for w in ir["warzones"]:
+            if w["file"] not in doc_meta:
+                errors.append(f"docMeta missing warzone file '{w['file']}'")
 
     ids = [t["id"] for t in terms]
     if len(ids) != len(set(ids)):

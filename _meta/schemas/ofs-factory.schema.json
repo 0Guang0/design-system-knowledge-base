@@ -1,16 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://design-system.local/_meta/schemas/ofs-factory.schema.json",
-  "title": "Open Factory Spec (factory.yaml) Lightweight Schema",
-  "description": "Validates core OFS factory.yaml structure while permitting x-* extension fields such as x-github.",
+  "title": "Open Factory Spec (factory.yaml) Repo-Local Superset Schema",
+  "description": "Repo-local lightweight Draft 2020-12 superset aligned with warpdotdev/open-factory-spec (0.1/0.2 evolving core) while permitting x-* extension fields such as x-github and x-prompt.",
   "type": "object",
   "required": ["schemaVersion", "name", "blueprint"],
   "properties": {
     "schemaVersion": {
-      "oneOf": [
-        { "type": "string", "minLength": 1 },
-        { "type": "integer", "minimum": 1 }
-      ]
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$",
+      "description": "Semantic version string (e.g. \"0.2.0\"); upstream warpdotdev/open-factory-spec core currently evolves between 0.1 and 0.2."
     },
     "name": {
       "type": "string",

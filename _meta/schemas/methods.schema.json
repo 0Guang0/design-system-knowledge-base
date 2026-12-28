@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://design-system.local/_meta/schemas/methods.schema.json",
-  "title": "Reusable Method Library Schema (methods-v1)",
-  "description": "Aligned with learn-from-materials/methods-v1 canonical method card contract.",
+  "title": "Reusable Method Library Schema (methods-v2, OKF v0.3 aligned)",
+  "description": "Aligned with OKF v0.3 sources ({ id, resource, locator, quote }) replacing legacy sourceIds.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,7 @@
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "const": "learn-from-materials/methods-v1"
+      "const": "design-system/methods-v2"
     },
     "libraryId": {
       "type": "string",
@@ -76,14 +76,11 @@
     "methodSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["locator", "sourceIds", "quote"],
+      "required": ["id", "resource", "locator", "quote"],
       "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "resource": { "$ref": "#/$defs/nonEmptyString" },
         "locator": { "$ref": "#/$defs/nonEmptyString" },
-        "sourceIds": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/nonEmptyString" }
-        },
         "quote": { "$ref": "#/$defs/nonEmptyString" }
       }
     },

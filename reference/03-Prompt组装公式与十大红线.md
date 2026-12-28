@@ -4,16 +4,22 @@ title: Reference 03 · Prompt 组装公式与十大红线
 summary: 五件套组装公式、六大配方、跨文件冲突裁决、十大红线与 QA 合规验收清单。
 tags: [reference, prompt-formula, conflicts, red-lines, qa-checklist]
 domain: qa
-status: verified
-last_verified: 2026-12-24
+status: external-inference
 evidence: rule
-sources: [_sources/raw/repo-baseline-2026-12.md, _sources/claims/opus56-astra63-2026-12.md]
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-29T00:00:00Z"
+sources:
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
+  - id: opus56-astra63-2026-12
+    resource: /_sources/claims/opus56-astra63-2026-12.md
 qmd:
   metadata:
     type: reference
     domain: qa
     evidence: rule
-    status: verified
+    status: external-inference
     tier: reference
     lang: zh-CN
     collection: kb

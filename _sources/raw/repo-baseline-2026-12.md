@@ -5,10 +5,16 @@ summary: "仅从本仓库既有记录汇总的只读基线快照，覆盖实验�
 tags: [baseline, snapshot, provenance, 2026-12]
 domain: qa
 status: verified
-last_verified: 2026-12-28
 evidence: material
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-28T00:00:00Z"
+verified:
+  - by: "repo:baseline-2026-12"
+    at: "2026-12-28T00:00:00Z"
 sources:
-  - key: repo-baseline-2026-12
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
     locator: full
 qmd:
   metadata:

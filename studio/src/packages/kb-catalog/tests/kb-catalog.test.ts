@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   getCatalog,
   getDependentTerms,
+  getDocMetaByFile,
   getPrerequisiteTerms,
   getReferenceByAnchor,
   getTermById,
+  getTermProvenance,
   parseKBIR,
   searchTerms,
   type WarzoneId,
@@ -163,6 +165,23 @@ describe('kb-catalog package entrypoint', () => {
     expect(worldRippleSpans.every((tid) => tid === 'world-water')).toBe(true);
   });
 
+  it('exposes OKF v0.3 document metadata and term provenance', () => {
+    const coyoteMeta = getTermProvenance('game-coyote-buffering');
+    expect(coyoteMeta?.status).toBe('verified');
+    expect(coyoteMeta?.verified?.length).toBeGreaterThan(0);
+
+    const pbrMeta = getTermProvenance('pbr-roughness');
+    expect(pbrMeta?.status).toBe('external-inference');
+    expect(pbrMeta?.verified).toBeUndefined();
+
+    const ref02Meta = getDocMetaByFile('reference/02-Three.js实时3D与性能规范.md');
+    expect(ref02Meta?.status).toBe('external-inference');
+    expect(ref02Meta?.staleAfter).toBeDefined();
+    expect(ref02Meta?.sources.every((s) => s.resource.startsWith('/'))).toBe(true);
+    expect(getDocMetaByFile('missing.md')).toBeUndefined();
+    expect(getTermProvenance('missing-id')).toBeUndefined();
+  });
+
   it('fails fast on malformed kb-ir.json payloads', () => {
     expect(() => parseKBIR(null)).toThrow(/schemaVersion/);
     expect(() => parseKBIR({ schemaVersion: 2 })).toThrow(/schemaVersion/);
@@ -189,10 +208,33 @@ describe('kb-catalog package entrypoint', () => {
           withPromptUsage: 0,
         },
         domains: [],
+        docMeta: {},
         references: {},
         terms: [],
         warzones: [],
       }),
     ).toThrow(/totalTerms/);
+    expect(() =>
+      parseKBIR({
+        schemaVersion: 1,
+        contentHash: 'abc',
+        stats: {
+          totalTerms: 0,
+          uniqueLearnAnchors: 0,
+          withSymptom: 0,
+          withHowToUse: 0,
+          withDeepDive: 0,
+          withReference: 0,
+          withPromptUsage: 0,
+        },
+        domains: [],
+        docMeta: {
+          'learn/01.md': { status: 'bogus', evidence: 'rule', sources: [] },
+        },
+        references: {},
+        terms: [],
+        warzones: [],
+      }),
+    ).toThrow(/docMeta/);
   });
 });

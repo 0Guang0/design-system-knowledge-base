@@ -5,9 +5,16 @@ summary: 仓库总览、目录结构说明、离线发令卡拼装台入口与�
 tags: [readme, overview, directory-map, validation]
 domain: cross
 status: verified
-last_verified: 2026-12-24
 evidence: synthesis
-sources: [_sources/raw/repo-baseline-2026-12.md]
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-24T00:00:00Z"
+verified:
+  - by: "repo:baseline-2026-12"
+    at: "2026-12-24T00:00:00Z"
+sources:
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
 qmd:
   metadata:
     type: index

@@ -5,10 +5,13 @@ summary: 来源类型、时长或页数、获取日期与采集方式。
 tags: [source-note]
 domain: visual
 status: not-checked
-last_verified: null
 evidence: material
+generated:
+  by: "human:maintainer"
+  at: "2026-12-29T00:00:00Z"
 sources:
-  - key: source-key
+  - id: source-key
+    resource: /_sources/raw/repo-baseline-2026-12.md
     locator: full
 qmd:
   metadata:

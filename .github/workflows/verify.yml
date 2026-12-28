@@ -20,17 +20,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: studio/package-lock.json
 
@@ -47,13 +47,16 @@ jobs:
         run: python _tools/check_frontmatter.py --mode strict
 
       - name: Check generated _sources indexes
-        run: python _tools/gen_index.py _sources/raw _sources/claims --check
+        run: python _tools/gen_index.py _sources/raw _sources/claims _sources/computations --check
 
       - name: Check KB links
         run: python _tools/check_kb_links.py
 
       - name: Check OFS factory schema
         run: python _tools/check_ofs.py
+
+      - name: Run validator negative-fixture tests
+        run: python -m unittest discover -s _tools/tests -p "test_*.py" -v
 
       - name: Build KB-IR and check dependency map parity
         run: python studio/scripts/build_kb_ir.py && git diff --exit-code _sources/ledgers/unit-dependency-map.json && python studio/scripts/build_kb_ir.py --check

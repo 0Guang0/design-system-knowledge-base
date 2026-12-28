@@ -1,4 +1,8 @@
 export type {
+  ActorStamp,
+  DocEvidence,
+  DocMetadata,
+  DocStatus,
   DomainId,
   KBIR,
   PickerBaseRow,
@@ -7,6 +11,7 @@ export type {
   PromptTermSpan,
   PromptUsage,
   ReferenceExcerpt,
+  SourceRef,
   TermRecord,
   WarzoneId,
   WarzoneSpec,
@@ -14,9 +19,11 @@ export type {
 export {
   getCatalog,
   getDependentTerms,
+  getDocMetaByFile,
   getPrerequisiteTerms,
   getReferenceByAnchor,
   getTermById,
+  getTermProvenance,
   parseKBIR,
 } from './lib/catalog';
 export type { SearchFilter, SearchHit } from './lib/search';

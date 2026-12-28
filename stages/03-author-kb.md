@@ -14,7 +14,7 @@
 ## 动作
 
 1. **单一老家落盘**：新概念只写入 `learn/` 一个锚点，硬指标与冲突裁决只写入 `reference/`，可复制发令卡只写入 `guides/01..05`。
-2. **统一元数据与双模板**：补齐 `type`、`title`、`summary`、`tags`、`domain`、`status`、`last_verified`、`evidence`、`sources`、`qmd.metadata`；闭合 `---` 后首行必须是一级标题 `# `。
+2. **统一元数据与双模板**：补齐 `type`、`title`、`summary`、`tags`、`domain`、`status`、`evidence`、`generated`、`sources`（OKF v0.3 `{ id, resource }`）、`qmd.metadata`（已核验文档附 `verified`）；闭合 `---` 后首行必须是一级标题 `# `。
 3. **发令卡拼装页联动**：凡改动 `guides/01..05` 第 4.1 / 4.2 节，必须同步更新根目录 `发令卡拼装页.html` 的 `OPTION_META`，再运行 `python scripts/sync_picker.py`。
 4. **术语别名核对**：如新增术语或英文别名，同步更新 `studio/config/term-aliases.json`（与 `GLOSSARY.md` 保持一致）。
 

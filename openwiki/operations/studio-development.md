@@ -54,17 +54,18 @@ cd studio && npm run lint:boundaries && npm run typecheck && npm run test && npm
 
 ## 与 CI（`.github/workflows/verify.yml`）对齐
 
-GitHub Actions 在 `ubuntu-latest` 上使用 Python `3.12` 与 Node.js `20` 执行 9 个串行门禁步骤（`repo://.github/workflows/verify.yml#L17-L62`）：
+GitHub Actions 在 `ubuntu-latest` 上使用 Python `3.12` 与 Node.js `24` 执行 10 个串行门禁步骤（`repo://.github/workflows/verify.yml#L17-L65`）：
 
 1. `python scripts/check_docs.py --check-manifest`
 2. `python scripts/sync_picker.py --check`
 3. `python _tools/check_secrets.py`
 4. `python _tools/check_frontmatter.py --mode strict`
-5. `python _tools/gen_index.py _sources/raw _sources/claims --check`
+5. `python _tools/gen_index.py _sources/raw _sources/claims _sources/computations --check`
 6. `python _tools/check_kb_links.py`
 7. `python _tools/check_ofs.py`
-8. `python studio/scripts/build_kb_ir.py --check`
-9. `cd studio && npm ci && npm run lint:boundaries && npm run typecheck && npm run test && npx vite build`
+8. `python -m unittest discover -s _tools/tests -p "test_*.py" -v`
+9. `python studio/scripts/build_kb_ir.py --check`
+10. `cd studio && npm ci && npm run lint:boundaries && npm run typecheck && npm run test && npx vite build`
 
 ## 常见变更操作
 

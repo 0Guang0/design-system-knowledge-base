@@ -14,6 +14,43 @@ export type DomainId =
 
 export type WarzoneId = 'web' | 'world' | 'film' | 'deck' | 'game';
 
+export type DocStatus =
+  | 'draft'
+  | 'verified'
+  | 'external-inference'
+  | 'not-checked'
+  | 'needs-human'
+  | 'archived';
+
+export type DocEvidence =
+  | 'empirical'
+  | 'external-inference'
+  | 'rule'
+  | 'synthesis'
+  | 'material'
+  | 'mixed';
+
+export interface SourceRef {
+  id: string;
+  resource: string;
+  locator?: string;
+}
+
+export interface ActorStamp {
+  by: string;
+  at: string;
+}
+
+export interface DocMetadata {
+  status: DocStatus;
+  evidence: DocEvidence;
+  sources: readonly SourceRef[];
+  generated: ActorStamp;
+  verified?: readonly ActorStamp[];
+  staleAfter?: string;
+  supersededBy?: string;
+}
+
 export interface PromptUsage {
   warzoneId: WarzoneId;
   warzoneLabel: string;
@@ -113,6 +150,7 @@ export interface KBIR {
     label: string;
     count: number;
   }>;
+  docMeta: Record<string, DocMetadata>;
   references: Record<string, ReferenceExcerpt>;
   terms: TermRecord[];
   warzones: WarzoneSpec[];
@@ -138,6 +176,80 @@ const VALID_WARZONES: ReadonlySet<string> = new Set<WarzoneId>([
   'deck',
   'game',
 ]);
+
+const VALID_DOC_STATUSES: ReadonlySet<string> = new Set<DocStatus>([
+  'draft',
+  'verified',
+  'external-inference',
+  'not-checked',
+  'needs-human',
+  'archived',
+]);
+
+const VALID_DOC_EVIDENCE: ReadonlySet<string> = new Set<DocEvidence>([
+  'empirical',
+  'external-inference',
+  'rule',
+  'synthesis',
+  'material',
+  'mixed',
+]);
+
+function isDocStatus(value: unknown): value is DocStatus {
+  return typeof value === 'string' && VALID_DOC_STATUSES.has(value);
+}
+
+function isDocEvidence(value: unknown): value is DocEvidence {
+  return typeof value === 'string' && VALID_DOC_EVIDENCE.has(value);
+}
+
+function parseActorStamp(raw: unknown, ctx: string): ActorStamp {
+  if (!isRecord(raw) || typeof raw.by !== 'string' || typeof raw.at !== 'string') {
+    throw new Error(`Invalid kb-ir.json: invalid ActorStamp at ${ctx}`);
+  }
+  return { by: raw.by, at: raw.at };
+}
+
+function parseDocMeta(raw: unknown): Record<string, DocMetadata> {
+  if (!isRecord(raw)) {
+    throw new Error('Invalid kb-ir.json: expected docMeta object');
+  }
+  const out: Record<string, DocMetadata> = {};
+  for (const [file, entry] of Object.entries(raw)) {
+    const ctx = `docMeta["${file}"]`;
+    if (!isRecord(entry) || !isDocStatus(entry.status) || !isDocEvidence(entry.evidence) || !Array.isArray(entry.sources)) {
+      throw new Error(`Invalid kb-ir.json: invalid metadata at ${ctx}`);
+    }
+    const sources: SourceRef[] = entry.sources.map((s, idx) => {
+      if (!isRecord(s) || typeof s.id !== 'string' || typeof s.resource !== 'string') {
+        throw new Error(`Invalid kb-ir.json: invalid source ref at ${ctx}.sources[${idx}]`);
+      }
+      return {
+        id: s.id,
+        resource: s.resource,
+        ...(typeof s.locator === 'string' ? { locator: s.locator } : {}),
+      };
+    });
+    const generated = parseActorStamp(entry.generated, `${ctx}.generated`);
+    let verified: ActorStamp[] | undefined;
+    if (entry.verified !== undefined) {
+      if (!Array.isArray(entry.verified)) {
+        throw new Error(`Invalid kb-ir.json: expected verified array at ${ctx}`);
+      }
+      verified = entry.verified.map((v, idx) => parseActorStamp(v, `${ctx}.verified[${idx}]`));
+    }
+    out[file] = {
+      status: entry.status,
+      evidence: entry.evidence,
+      sources,
+      generated,
+      ...(verified ? { verified } : {}),
+      ...(typeof entry.staleAfter === 'string' ? { staleAfter: entry.staleAfter } : {}),
+      ...(typeof entry.supersededBy === 'string' ? { supersededBy: entry.supersededBy } : {}),
+    };
+  }
+  return out;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -545,6 +657,7 @@ export function parseKBIR(input: unknown): KBIR {
 
   const stats = parseStats(input.stats);
   const domains = parseDomains(input.domains);
+  const docMeta = parseDocMeta(input.docMeta);
   const references = parseReferences(input.references);
 
   const validTermIds = new Set<string>();
@@ -580,6 +693,7 @@ export function parseKBIR(input: unknown): KBIR {
     contentHash: input.contentHash,
     stats,
     domains,
+    docMeta,
     references,
     terms,
     warzones,
@@ -621,6 +735,21 @@ export function getReferenceByAnchor(anchor: string): ReferenceExcerpt | undefin
     return undefined;
   }
   return catalog.references[anchor];
+}
+
+export function getDocMetaByFile(file: string): DocMetadata | undefined {
+  if (!Object.prototype.hasOwnProperty.call(catalog.docMeta, file)) {
+    return undefined;
+  }
+  return catalog.docMeta[file];
+}
+
+export function getTermProvenance(id: string): DocMetadata | undefined {
+  const term = termsById.get(id);
+  if (!term) {
+    return undefined;
+  }
+  return getDocMetaByFile(term.learnSource.file);
 }
 
 export function getPrerequisiteTerms(id: string): TermRecord[] {

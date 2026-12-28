@@ -5,10 +5,14 @@ summary: 概念与规范所依赖的数值或一般性结论、核验方式及�
 tags: [claim-card, verification]
 domain: qa
 status: not-checked
-last_verified: null
 evidence: material
+generated:
+  by: "agent:kb-author"
+  at: "2026-12-29T00:00:00Z"
+stale_after: "2027-03-28T00:00:00Z"
 sources:
-  - key: source-key
+  - id: source-key
+    resource: /_sources/raw/repo-baseline-2026-12.md
     locator: position
 qmd:
   metadata:
