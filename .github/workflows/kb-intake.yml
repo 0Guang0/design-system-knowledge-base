@@ -38,7 +38,7 @@ jobs:
           python-version: "3.12"
 
       - name: Check OFS factory schema
-        run: python _tools/check_ofs.py
+        run: python _tools/check_ofs.py --no-git
 
       - name: Scan for secrets
         run: python _tools/check_secrets.py
