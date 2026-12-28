@@ -5,11 +5,15 @@ summary: 将涉及 three@r188、three-mesh-bvh 与 HyperFrames 的兼容性与�
 tags: [claim-card, verification, three-r188, three-mesh-bvh, hyperframes]
 domain: 3d
 status: not-checked
-last_verified: null
 evidence: material
+generated:
+  by: "repo:okf-v03-hardening"
+  at: "2026-12-28T00:00:00Z"
+stale_after: "2027-03-28T00:00:00Z"
 sources:
-  - key: repo-baseline-2026-12
-    locator: §1
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
+    locator: "§1"
 qmd:
   metadata:
     lang: zh-CN

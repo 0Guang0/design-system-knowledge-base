@@ -10,6 +10,7 @@
     "contentHash",
     "stats",
     "domains",
+    "docMeta",
     "references",
     "terms",
     "warzones"
@@ -57,6 +58,11 @@
           "count": { "type": "integer", "minimum": 0 }
         }
       }
+    },
+    "docMeta": {
+      "type": "object",
+      "description": "Normalized OKF v0.3 document-level provenance and trust-tier metadata keyed by repo-relative file path.",
+      "additionalProperties": { "$ref": "#/$defs/docMetadata" }
     },
     "references": {
       "type": "object",
@@ -246,6 +252,51 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true
+    },
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "resource"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "resource": { "type": "string", "minLength": 1 },
+        "locator": { "type": "string", "minLength": 1 }
+      }
+    },
+    "actorStamp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "at"],
+      "properties": {
+        "by": { "type": "string", "minLength": 1 },
+        "at": { "type": "string", "minLength": 1 }
+      }
+    },
+    "docMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "evidence", "sources", "generated"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["draft", "verified", "external-inference", "not-checked", "needs-human", "archived"]
+        },
+        "evidence": {
+          "type": "string",
+          "enum": ["empirical", "external-inference", "rule", "synthesis", "material", "mixed"]
+        },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        },
+        "generated": { "$ref": "#/$defs/actorStamp" },
+        "verified": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/actorStamp" }
+        },
+        "staleAfter": { "type": "string", "minLength": 1 },
+        "supersededBy": { "type": "string", "minLength": 1 }
+      }
     }
   }
 }

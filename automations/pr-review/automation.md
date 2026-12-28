@@ -3,12 +3,14 @@ id: pr-review
 kind: automation
 task: pr-verify-and-cold-review
 enabled: true
+executionMode: hybrid-ci-plus-manual-agent
 orchestrator: github-actions
 workflow: .github/workflows/verify.yml
 runner: runners/ci-linux.yaml
 optionalRunner: runners/browser-qa.yaml
 worker: workers/cold-reviewer/worker.md
 stage: stages/05-cold-review.md
+note: CI（verify.yml）仅自动执行确定性检查；冷启动 LLM 审查由维护者按需手动触发只读 Agent，不在 CI 中调用外部付费密钥。
 scorers:
   - scorers/kb-quality/scorer.md
   - scorers/studio-depth/scorer.md

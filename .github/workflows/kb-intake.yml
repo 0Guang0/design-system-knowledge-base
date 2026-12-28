@@ -30,21 +30,21 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Check OFS factory schema
-        run: python _tools/check_ofs.py
+        run: python _tools/check_ofs.py --no-git
 
       - name: Scan for secrets
         run: python _tools/check_secrets.py
 
       - name: Triage issue and post handoff comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
           TRIGGER_LABEL: ${{ github.event.label.name }}

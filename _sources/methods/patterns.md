@@ -1,6 +1,6 @@
 # 可复用方法卡导出（patterns.md）
 
-> 本文档是 [`methods.json`](./methods.json)（`learn-from-materials/methods-v1`）的人类可读摘要导出；结构化校验以 `methods.json` 与 `_meta/schemas/methods.schema.json` 为准。
+> 本文档是 [`methods.json`](./methods.json)（`design-system/methods-v2`，对齐 OKF v0.3 `sources` 契约）的人类可读摘要导出；结构化校验以 `methods.json` 与 `_meta/schemas/methods.schema.json` 为准。
 
 ---
 

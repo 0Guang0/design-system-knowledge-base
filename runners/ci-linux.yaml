@@ -8,7 +8,7 @@ persistence: none
 costTier: free
 os: ubuntu-latest
 runtime:
-  node: "20"
+  node: "24"
   python: "3.12"
   cache:
     manager: npm
@@ -35,9 +35,10 @@ checks:
   - python scripts/sync_picker.py --check
   - python _tools/check_secrets.py
   - python _tools/check_frontmatter.py --mode strict
-  - python _tools/gen_index.py _sources/raw _sources/claims --check
+  - python _tools/gen_index.py _sources/raw _sources/claims _sources/computations --check
   - python _tools/check_kb_links.py
   - python _tools/check_ofs.py
+  - python -m unittest discover -s _tools/tests -p "test_*.py" -v
   - python studio/scripts/build_kb_ir.py --check
   - cd studio && npm ci && npm run lint:boundaries && npm run typecheck && npm run test && npx vite build
 observability:
@@ -48,10 +49,10 @@ cleanup:
   note: Run 结束即销毁虚拟机，唯一持久化状态位于 GitHub Issues、Git host 与 Orchestrator 运行记录
 x-github:
   actions:
-    checkout: actions/checkout@v4
-    setupPython: actions/setup-python@v5
-    setupNode: actions/setup-node@v4
-    script: actions/github-script@v7
+    checkout: actions/checkout@v7
+    setupPython: actions/setup-python@v7
+    setupNode: actions/setup-node@v7
+    script: actions/github-script@v9
   workflows:
     - .github/workflows/verify.yml
     - .github/workflows/kb-intake.yml

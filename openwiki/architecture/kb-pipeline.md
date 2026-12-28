@@ -42,7 +42,7 @@ tags: [pipeline, scripts, frontmatter, validation, gates]
 
 `_meta/schema.md` 定义 SSOT 文档与 OpenWiki 文档各自的元数据边界（`repo://_meta/schema.md#L5-L27`）：
 
-- **SSOT 活跃知识库文档（22 篇）**：必须包含 `type`、`title`、`summary`、`tags`、`domain`、`status`、`last_verified`、`evidence`、`sources` 与嵌套 `qmd.metadata`，且正文首个非空行必须为 `# ` 标题（`repo://_tools/check_frontmatter.py#L26-L36`、`repo://_tools/check_frontmatter.py#L162-L165`）。
+- **SSOT 活跃知识库文档（22 篇）与 `_sources/` 文档**：遵循 OKF v0.3，包含 `type`、`title`、`summary`（或 `description`）、`tags`、`domain`、`status`、`evidence`、`generated`（`{ by, at }`）、`sources`（`[{ id, resource }]`）与嵌套 `qmd.metadata`；`status: verified` 文档必须附 `verified[].at >= generated.at` 且不得引用未核验/推断来源；正文首个非空行必须为 `# ` 标题（`repo://_tools/check_frontmatter.py#L26-L36`）。
 - **OpenWiki 页面（`openwiki/`）**：作者只填写 OKF 四字段 `type`、`title`、`description`、`tags`；禁止手写 `generated`、`verified`、`sources`、`timestamp` 或任何 `.claims`/`.run.json`/`.last-update.json` 控制侧车文件（`repo://_meta/schema.md#L27`）。
 
 ## 相关页面

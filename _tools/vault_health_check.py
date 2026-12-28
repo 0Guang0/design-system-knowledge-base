@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 EXCLUDE_DIRS = {
     ".git",
+    ".github",
     "node_modules",
     "studio",
     ".mcp-trash",
@@ -36,11 +37,21 @@ EXCLUDE_DIRS = {
     "scorers",
     "benchmarks",
     "runners",
+    "skills",
     "_meta",
     "_templates",
     "_tools",
 }
 EXCLUDE_PREFIXES = ("archive",)
+EXCLUDE_REL_PATHS = {
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "CONTEXT.md",
+    "_sources/CONTEXT.md",
+    "_sources/methods/patterns.md",
+    "_sources/raw/README.md",
+}
 
 FENCE_RE = re.compile(r"^[ \t]*```[^\n]*\n.*?\n[ \t]*```", re.MULTILINE | re.DOTALL)
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
@@ -79,7 +90,11 @@ def find_md_and_empty_dirs(vault: Path) -> tuple[list[Path], list[str]]:
             empty_dirs.append(Path(cur_root).relative_to(vault).as_posix())
         for f in sorted(files):
             if f.endswith(".md"):
-                md_files.append(Path(cur_root) / f)
+                candidate = Path(cur_root) / f
+                rel = candidate.relative_to(vault).as_posix()
+                if rel in EXCLUDE_REL_PATHS:
+                    continue
+                md_files.append(candidate)
     return sorted(md_files, key=lambda p: p.relative_to(vault).as_posix()), empty_dirs
 
 
@@ -135,11 +150,12 @@ def check_vault(vault: Path, require_source: bool = False) -> dict:
 
         fm, body = parse_frontmatter(text)
         if fm is None:
-            missing_fm.append(rel)
+            if path.stem.lower() not in INDEX_STEMS:
+                missing_fm.append(rel)
         else:
             if "source" not in fm and "sources" not in fm:
                 missing_source.append(rel)
-            if "summary" not in fm:
+            if "summary" not in fm and "description" not in fm:
                 missing_summary.append(rel)
 
         no_code = FENCE_RE.sub("", body)

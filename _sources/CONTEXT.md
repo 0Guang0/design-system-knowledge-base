@@ -7,7 +7,8 @@
 | 子目录 | 职责 | 写入规则 | 索引文件 |
 | :--- | :--- | :--- | :--- |
 | `_sources/raw/` | 不可变外部原料、快照与仓内基线记录 | **只读不可变**；提交后严禁原地修改或删除 | `_sources/raw/_index.md`（脚本生成） |
-| `_sources/claims/` | 待核验主张卡与安全表述（Safe version） | 可随核验进展更新 `status` 与 `last_verified` | `_sources/claims/_index.md`（脚本生成） |
+| `_sources/claims/` | 待核验主张卡与安全表述（Safe version） | 可随核验进展更新 `status`、`generated` / `verified` 与 `stale_after` | `_sources/claims/_index.md`（脚本生成） |
+| `_sources/computations/` | OKF v0.3 `Attested Computation` 确定性校验与编译契约 | 只记录可复现命令与输入/输出边界 | `_sources/computations/_index.md`（脚本生成） |
 | `_sources/methods/` | 可复用方法卡库（`methods.json`）与人类可读导出（`patterns.md`） | 须符合 `_meta/schemas/methods.schema.json` | 无 |
 | `_sources/ledgers/` | 溯源与依赖台账（`relation-ledger.json`、`unit-dependency-map.json`） | `unit-dependency-map.json` 由 `studio/scripts/build_kb_ir.py` 生成，禁手改 | 无 |
 

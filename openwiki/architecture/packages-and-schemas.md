@@ -57,9 +57,9 @@ tags: [packages, schemas, dependency-cruiser, config, kb-ir]
 
 | 产物 / 契约 | Schema 文件 | 核心字段与校验约束 |
 | :--- | :--- | :--- |
-| `studio/src/generated/kb-ir.json` | [_meta/schemas/kb-ir.schema.json](../../_meta/schemas/kb-ir.schema.json) | `schemaVersion: 1`、`contentHash`（16 位小写十六进制）、`stats`、`domains`、`references`、`terms`、`warzones`（`repo://_meta/schemas/kb-ir.schema.json#L1-L60`） |
+| `studio/src/generated/kb-ir.json` | [_meta/schemas/kb-ir.schema.json](../../_meta/schemas/kb-ir.schema.json) | `schemaVersion: 1`、`contentHash`（16 位小写十六进制）、`stats`、`domains`、`docMeta`、`references`、`terms`、`warzones`（`repo://_meta/schemas/kb-ir.schema.json#L1-L60`） |
 | `_sources/ledgers/unit-dependency-map.json` | [_meta/schemas/unit-dependency-map.schema.json](../../_meta/schemas/unit-dependency-map.schema.json) | `schemaVersion: "learn-from-materials/unit-dependency-map-v1"`、`pageId`、`entries[]`（含 64 位 SHA-256 `contentHash`、`unitIds`、`claimIds`、`derivedRefs`）（`repo://_meta/schemas/unit-dependency-map.schema.json#L1-L60`；生成逻辑见 `repo://studio/scripts/build_kb_ir.py#L872-L975`） |
-| `_sources/methods/methods.json` | [_meta/schemas/methods.schema.json](../../_meta/schemas/methods.schema.json) | `schemaVersion: "learn-from-materials/methods-v1"`、`libraryId`、`methods[]` 严格字段约束（`repo://_meta/schemas/methods.schema.json#L1-L60`） |
+| `_sources/methods/methods.json` | [_meta/schemas/methods.schema.json](../../_meta/schemas/methods.schema.json) | `schemaVersion: "design-system/methods-v2"`、`libraryId`、`methods[]` 严格字段约束（OKF v0.3 `{ id, resource, locator, quote }`）（`repo://_meta/schemas/methods.schema.json#L1-L60`） |
 | `factory.yaml`（就绪后启用） | [_meta/schemas/ofs-factory.schema.json](../../_meta/schemas/ofs-factory.schema.json) | `schemaVersion`、`name`、`blueprint`（含 `start`、`stages`、`transitions`、`gates`），允许 `x-*` 扩展（`repo://_meta/schemas/ofs-factory.schema.json#L1-L119`） |
 
 `build_kb_ir.py --check` 会验证 `kb-ir.json` 与 `unit-dependency-map.json` 均存在且与源 Markdown 的规范化 LF 输出逐字节一致，发生漂移时以退出码 `1` 失败且不覆写文件（`repo://studio/scripts/build_kb_ir.py#L999-L1028`）。

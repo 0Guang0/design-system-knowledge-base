@@ -1,10 +1,10 @@
 {
-  "schemaVersion": "learn-from-materials/methods-v1",
+  "schemaVersion": "design-system/methods-v2",
   "libraryId": "design-system-starter",
   "title": "方法卡模板示例库",
   "language": "zh-CN",
   "status": "extracted",
-  "note": "复制本文件并替换为真实来源、sourceIds 与逐字短引文；若来源无可用方法，将 status 设为 none 并将 methods 置空数组。",
+  "note": "复制本文件并替换为真实来源、OKF v0.3 sources ({id, resource, locator, quote})；若来源无可用方法，将 status 设为 none 并将 methods 置空数组。",
   "methods": [
     {
       "id": "m-starter-example",
@@ -41,10 +41,9 @@
       "source": "example-source.md · Section 1",
       "sources": [
         {
+          "id": "src-000000000000-document-00001",
+          "resource": "/_sources/raw/example-source.md",
           "locator": "example-source.md · Section 1",
-          "sourceIds": [
-            "src-000000000000-document-00001"
-          ],
           "quote": "Replace with a short verbatim excerpt from the immutable source."
         }
       ],

@@ -5,9 +5,13 @@ summary: 向 guides/01..05 第 4.2 节新增单选发令项的复制模板与联
 tags: [guide-option, prompt-card]
 domain: web
 status: draft
-last_verified: 2026-12-28
 evidence: rule
-sources: []
+generated:
+  by: "agent:kb-author"
+  at: "2026-12-29T00:00:00Z"
+sources:
+  - id: repo-baseline-2026-12
+    resource: /_sources/raw/repo-baseline-2026-12.md
 qmd:
   metadata:
     lang: zh-CN
